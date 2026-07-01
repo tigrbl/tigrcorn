@@ -82,8 +82,8 @@ def test_wt_peer_probe_package_has_ci_and_publish_rails() -> None:
     assert "validate-wt-peer-probes" in reusable["jobs"]
     steps = reusable["jobs"]["validate-npm"]["steps"]
     peer_steps = reusable["jobs"]["validate-wt-peer-probes"]["steps"]
-    assert any(step.get("uses") == "actions/setup-node@v4" for step in steps)
-    assert any(step.get("uses") == "actions/setup-node@v4" for step in peer_steps)
+    assert any(step.get("uses") == "actions/setup-node@v6" for step in steps)
+    assert any(step.get("uses") == "actions/setup-node@v6" for step in peer_steps)
     assert any(
         step.get("working-directory") == "packages/wt-peer-probes" and step.get("run") == "npm ci --workspaces=false"
         for step in steps
