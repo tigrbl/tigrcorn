@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tigrcorn_asgi.scopes.identity import stream_request_id, transport_identity
+
 from .imports import *
 
 
@@ -138,6 +140,11 @@ class _TigrCornServerHTTP11Mixin:
                             writer, 503, b"scheduler overloaded", keep_alive=False
                         )
                         break
+                    session_id = f"{connection_id}:websocket:{handled_requests}" if connection_id else None
+                    request_id = stream_request_id(connection_id, handled_requests)
+                    identity = transport_identity(
+                        connection_id, request_id=request_id, transport_session_id=session_id,
+                    )
                     handler = WebSocketConnectionHandler(
                         app=self.app,
                         config=self.config,
@@ -148,20 +155,18 @@ class _TigrCornServerHTTP11Mixin:
                         client=request_client,
                         server=request_server,
                         scheme=request_ws_scheme,
-                        scope_extensions=scope_extensions,
+                        scope_extensions={
+                            **(scope_extensions or {}),
+                            **identity,
+                        },
                         metrics=self.state.metrics,
-                    )
-                    session_id = (
-                        f"{connection_id}:websocket:{handled_requests}"
-                        if connection_id
-                        else None
                     )
                     if session_id is not None:
                         self._connection_inventory.open_session(
                             session_id,
                             connection_id=connection_id,
                             kind="websocket",
-                            metadata={"path": request.path, "protocol": "http1"},
+                            metadata={"path": request.path, "protocol": "http1", **identity},
                         )
                     try:
                         self.state.metrics.websocket_opened()
@@ -198,6 +203,7 @@ class _TigrCornServerHTTP11Mixin:
                                 "method": request.method,
                                 "path": request.path,
                                 "protocol": "http1",
+                                **transport_identity(connection_id, request_id=session_id),
                             },
                         )
                     keep_handling = await self._serve_http11_request(

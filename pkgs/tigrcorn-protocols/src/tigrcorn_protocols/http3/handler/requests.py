@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tigrcorn_asgi.scopes.identity import stream_request_id, transport_identity
+
 from .imports import *
 
 class HTTP3RequestsMixin:
@@ -138,20 +140,23 @@ class HTTP3RequestsMixin:
                 end_stream=True,
             )
         request = self._build_request(request_state, header_map)
+        connection_id = self._connection_id_for_session(session)
+        request_id = stream_request_id(connection_id, stream_id)
+        identity = transport_identity(connection_id, request_id=request_id, http_stream_id=stream_id)
         inventory_session_id = None
         if self.connection_inventory is not None:
-            inventory_session_id = f"{self._connection_id_for_session(session)}:http3:{stream_id}"
+            inventory_session_id = f"{connection_id}:http3:{stream_id}"
             self.connection_inventory.open_session(
                 inventory_session_id,
                 connection_id=self._connection_id_for_session(session),
                 kind='http-request',
                 stream_ids=(str(stream_id),),
-                metadata={'method': request.method, 'path': request.path, 'protocol': 'http3'},
+                metadata={'method': request.method, 'path': request.path, 'protocol': 'http3', **identity},
             )
         client = session.addr
         local = endpoint.local_addr
         server = (local[0], local[1]) if isinstance(local, tuple) and len(local) >= 2 else ('', None)
-        extensions = {}
+        extensions = dict(identity)
         raw_request_trailers = list(getattr(request_state, 'trailers', ()))
         try:
             request_trailers = apply_request_trailer_policy(raw_request_trailers, self.config.http.trailer_policy)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tigrcorn_asgi.scopes.identity import stream_request_id, transport_identity
+
 from .imports import *
 
 class HTTP3WebSocketRuntimeMixin:
@@ -163,6 +165,12 @@ class HTTP3WebSocketRuntimeMixin:
                 b'scheduler overloaded',
                 end_stream=True,
             )
+        connection_id = self._connection_id_for_session(session)
+        session_id = f"{connection_id}:websocket:{stream_id}"
+        identity = transport_identity(
+            connection_id, request_id=stream_request_id(connection_id, stream_id),
+            transport_session_id=session_id, http_stream_id=stream_id,
+        )
         try:
             websocket = H3WebSocketSession(
                 app=self.app,
@@ -186,6 +194,7 @@ class HTTP3WebSocketRuntimeMixin:
                     end_stream=end_stream,
                     endpoint=endpoint,
                 ),
+                scope_extensions=identity,
                 metrics=self.metrics,
                 on_close=lambda session=session, stream_id=stream_id: self._on_websocket_stream_closed(session, stream_id),
             )
@@ -203,11 +212,11 @@ class HTTP3WebSocketRuntimeMixin:
         session.websocket_sessions[stream_id] = websocket
         if self.connection_inventory is not None:
             self.connection_inventory.open_session(
-                f"{self._connection_id_for_session(session)}:websocket:{stream_id}",
-                connection_id=self._connection_id_for_session(session),
+                session_id,
+                connection_id=connection_id,
                 kind='websocket',
                 stream_ids=(str(stream_id),),
-                metadata={'path': request.path, 'protocol': 'http3'},
+                metadata={'path': request.path, 'protocol': 'http3', **identity},
             )
         await websocket.start()
         return []

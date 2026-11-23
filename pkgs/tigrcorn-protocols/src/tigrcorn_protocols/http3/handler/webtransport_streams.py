@@ -326,6 +326,7 @@ class HTTP3WebTransportStreamsMixin:
                     'carrier': 'h3',
                     'webtransport_profile': profile.profile.value,
                     'webtransport_setting': f'{profile.setting_codepoint:#x}',
+                    **webtransport.identity_extensions(),
                 },
             )
         try:

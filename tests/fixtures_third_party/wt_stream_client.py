@@ -95,6 +95,9 @@ async def probe_wt_stream(
     connect_token: bytes | None = None,
     profile_setting_value: int = 1,
     extra_connect_headers: tuple[tuple[bytes, bytes], ...] = (),
+    second_session: bool = False,
+    wait_for_datagram_response: bool = True,
+    rebind_before_second_session: bool = False,
 ) -> WebTransportStreamProbeResult:
     target = (host, port)
     client = QuicConnection(is_client=True, secret=DEFAULT_QUIC_SECRET, local_cid=local_cid)
@@ -222,10 +225,40 @@ async def probe_wt_stream(
                 connect_response_received=True,
             )
 
+        if second_session:
+            if rebind_before_second_session:
+                previous = sock
+                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                sock.setblocking(False)
+                sock.bind(("127.0.0.1", 0))
+                previous.close()
+            second_connect_stream = 4
+            send(client.send_stream_data(
+                second_connect_stream,
+                core.get_request(second_connect_stream).encode_request(connect_headers),
+                fin=False,
+            ))
+            for _ in range(12):
+                states, _events = await receive_once()
+                response = next(
+                    (state for sid, state in states if sid == second_connect_stream and state.received_initial_headers),
+                    None,
+                )
+                if response is not None:
+                    if dict(response.headers).get(b":status") != b"200":
+                        raise RuntimeError(f"second WebTransport CONNECT refused: {response.headers!r}")
+                    break
+            else:
+                raise RuntimeError("no response for second WebTransport CONNECT")
+            send(client.send_stream_data(
+                8, encode_quic_varint(0x41) + encode_quic_varint(second_connect_stream) + b"second-stream", fin=True
+            ))
+            send(client.send_datagram_frame(encode_quic_varint(second_connect_stream // 4) + b"second-datagram"))
+
         requested_payloads = child_payloads or (payload,)
-        expected_child_streams = tuple(4 + (index * 4) for index in range(len(requested_payloads)))
+        first_child_stream_id = 12 if second_session else 4
+        expected_child_streams = tuple(first_child_stream_id + index * 4 for index in range(len(requested_payloads)))
         stream_bodies: dict[int, bytes] = {}
-        first_child_stream_id = 4
         first_child_fin = False
         datagram_body = b""
 
@@ -258,7 +291,7 @@ async def probe_wt_stream(
                             continue
                         datagram_body = event.data[offset:]
                 streams_complete = all(stream_body_parts[item] or stream_fins[item] for item in expected_child_streams)
-                datagram_complete = datagram_payload is None or bool(datagram_body)
+                datagram_complete = not wait_for_datagram_response or datagram_payload is None or bool(datagram_body)
                 if streams_complete and datagram_complete:
                     break
 
@@ -298,7 +331,8 @@ async def probe_wt_stream(
         if datagram_payload is not None and not burst_child_streams:
             datagram_wire_payload = encode_quic_varint(stream_id // 4) + datagram_payload
             send(client.send_datagram_frame(datagram_wire_payload))
-            for _attempt in range(12):
+            attempts = 12 if wait_for_datagram_response else 0
+            for _attempt in range(attempts):
                 _states, stream_events = await receive_once()
                 for event in stream_events:
                     if event.kind == "datagram":

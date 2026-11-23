@@ -49,3 +49,25 @@ def test_http3_handler_registers_updates_and_closes_connection_inventory() -> No
     assert snapshot["connections"][connection_id]["state"] == "closed"
     assert snapshot["connections"][connection_id]["counters"]["bytes_received"] == 10
     assert snapshot["peers"][peer_id_from_address("203.0.113.10:4433")]["connection_ids"] == [connection_id]
+
+
+def test_connection_identity_survives_path_and_wire_cid_changes() -> None:
+    handler = _handler(RuntimeConnectionInventory())
+    session = HTTP3Session(
+        addr=("203.0.113.10", 4433),
+        quic=QuicConnection(is_client=False, secret=b"shared", local_cid=b"old-cid!"),
+    )
+    handler._assign_session_runtime_id(session)
+    identity = handler._connection_id_for_session(session)
+
+    session.addr = ("203.0.113.11", 4434)
+    session.quic.local_cid = b"new-cid!"
+    assert handler._connection_id_for_session(session) == identity
+    assert handler._trace_session_fields(session)["connection_id"] == identity
+
+    reconnected = HTTP3Session(
+        addr=session.addr,
+        quic=QuicConnection(is_client=False, secret=b"shared", local_cid=b"new-cid!"),
+    )
+    handler._assign_session_runtime_id(reconnected)
+    assert handler._connection_id_for_session(reconnected) != identity

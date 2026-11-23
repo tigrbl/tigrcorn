@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tigrcorn_asgi.scopes.identity import stream_request_id, transport_identity
+
 from .imports import *
 
 
@@ -37,6 +39,12 @@ class HTTP2WebSocketSupportMixin:
             scheme=self.scheme,
             send_headers=lambda status, headers, end_stream: self._send_stream_headers(stream_id, status, headers, end_stream),
             send_data=lambda data, end_stream: self._send_stream_data(stream_id, data, end_stream=end_stream),
+            scope_extensions=transport_identity(
+                self.connection_id,
+                request_id=stream_request_id(self.connection_id, stream_id),
+                transport_session_id=self._inventory_session_id(stream_id),
+                http_stream_id=stream_id,
+            ),
             metrics=self.metrics,
             on_close=lambda stream_id=stream_id: self._on_websocket_stream_closed(stream_id),
         )

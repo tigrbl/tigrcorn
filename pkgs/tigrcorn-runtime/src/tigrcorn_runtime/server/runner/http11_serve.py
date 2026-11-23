@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tigrcorn_asgi.scopes.identity import transport_identity
+
 from .imports import *
 
 class _TigrCornServerHTTP11ServeMixin:
@@ -25,7 +27,10 @@ class _TigrCornServerHTTP11ServeMixin:
             client=client,
             server=server,
             scheme=scheme,
-            extensions=self._http11_scope_extensions(request, scope_extensions=scope_extensions),
+            extensions={
+                **self._http11_scope_extensions(request, scope_extensions=scope_extensions),
+                **transport_identity(connection_id, request_id=session_id),
+            },
             root_path=self.config.proxy.root_path,
             proxy=self.config.proxy,
         )

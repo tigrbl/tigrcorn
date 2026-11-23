@@ -25,6 +25,12 @@ async def test_extended_connect_websocket_roundtrip():
     async def app(scope, receive, send):
         assert scope['type'] == 'websocket'
         assert scope['http_version'] == '2'
+        identity = scope["extensions"]["tigr.transport_identity"]
+        assert identity["version"] == 1
+        assert identity["connection_id"]
+        assert identity["transport_session_id"] != identity["request_id"]
+        assert identity["http_stream_id"] == "1"
+
         connect = await receive()
         assert connect['type'] == 'websocket.connect'
         await send({'type': 'websocket.accept', 'subprotocol': 'chat', 'headers': []})

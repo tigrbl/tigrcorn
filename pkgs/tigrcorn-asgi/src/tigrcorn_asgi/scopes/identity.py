@@ -1,0 +1,28 @@
+"""Projection of connection and request identities assigned by protocol owners."""
+
+TRANSPORT_IDENTITY_EXTENSION = "tigr.transport_identity"
+
+
+def transport_identity(
+    connection_id: str | None,
+    *,
+    request_id: str | None = None,
+    transport_session_id: str | None = None,
+    http_stream_id: int | None = None,
+) -> dict:
+    if connection_id is None:
+        return {}
+    payload = {"version": 1, "connection_id": connection_id}
+    if request_id is not None:
+        payload["request_id"] = request_id
+    if transport_session_id is not None:
+        payload["transport_session_id"] = transport_session_id
+    if http_stream_id is not None:
+        payload["http_stream_id"] = str(http_stream_id)
+    return {TRANSPORT_IDENTITY_EXTENSION: payload}
+
+
+def stream_request_id(connection_id: str | None, stream_id: int) -> str | None:
+    if connection_id is None:
+        return None
+    return f"{connection_id}:request:{stream_id}"

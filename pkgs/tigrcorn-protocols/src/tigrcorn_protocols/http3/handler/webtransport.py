@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tigrcorn_asgi.scopes.identity import stream_request_id, transport_identity
+
 import asyncio
 from contextlib import suppress
 from itertools import count
@@ -106,7 +108,16 @@ class _HTTP3WebTransportSession:
         if trace is not None:
             trace(event, **fields)
 
+    def identity_extensions(self) -> dict:
+        connection_id = self.handler._connection_id_for_session(self.session)
+        return transport_identity(
+            connection_id,
+            request_id=stream_request_id(connection_id, self.stream_id),
+            transport_session_id=self.session_id,
+            http_stream_id=self.stream_id,
+        )
     async def start(self) -> None:
+        identity = self.identity_extensions()
         scope = {
             "type": "webtransport",
             "asgi": {"version": "3.0", "spec_version": "2.5"},
@@ -120,6 +131,7 @@ class _HTTP3WebTransportSession:
             "server": self.server,
             "session_id": self.session_id,
             "ext": {
+                "transport_identity": identity["tigr.transport_identity"],
                 "transport": {
                     "binding": "webtransport",
                     "alpn": "h3",
@@ -135,6 +147,7 @@ class _HTTP3WebTransportSession:
                 },
             },
             "extensions": {
+                **identity,
                 "h3": {"datagram": True, "stream_id": self.stream_id},
                 "quic": {"connection_id": self.session.quic.local_cid.hex()},
                 "tigrcorn.security": self.handler._webtransport_security_extension(self.session),

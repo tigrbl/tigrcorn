@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+from tigrcorn_asgi.scopes.identity import stream_request_id, transport_identity
+
 from .imports import *
 
 
 class HTTP2RequestsMixin:
     async def _run_http_app(self, stream_id: int, request: ParsedRequest, *, allow_push: bool) -> tuple[int, list[tuple[bytes, bytes]], bytes, list[tuple[bytes, bytes]], list[tuple[int, list[tuple[bytes, bytes]]]], list | None, object | None]:
-        extensions = dict(self.scope_extensions)
+        extensions = {
+            **self.scope_extensions,
+            **transport_identity(
+                self.connection_id,
+                request_id=stream_request_id(self.connection_id, stream_id),
+                http_stream_id=stream_id,
+            ),
+        }
         state = self.streams.find(stream_id)
         raw_request_trailers = list(state.trailers) if state is not None else []
         try:
@@ -103,7 +112,14 @@ class HTTP2RequestsMixin:
 
 
     async def _run_http_app_live(self, stream_id: int, request: ParsedRequest, *, allow_push: bool) -> int:
-        extensions = dict(self.scope_extensions)
+        extensions = {
+            **self.scope_extensions,
+            **transport_identity(
+                self.connection_id,
+                request_id=stream_request_id(self.connection_id, stream_id),
+                http_stream_id=stream_id,
+            ),
+        }
         state = self.streams.find(stream_id)
         if state is None:
             return 500

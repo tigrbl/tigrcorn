@@ -32,6 +32,7 @@ class H3WebSocketSession:
         scheme: str,
         send_headers: Callable[[int, list[tuple[bytes, bytes]], bool], Awaitable[None]],
         send_data: Callable[[bytes, bool], Awaitable[None]],
+        scope_extensions: dict | None = None,
         metrics: Metrics | None = None,
         on_close: Callable[[], None] | None = None,
     ) -> None:
@@ -44,6 +45,7 @@ class H3WebSocketSession:
         self.send_headers = send_headers
         self.send_data = send_data
         self.metrics = metrics
+        self.scope_extensions = scope_extensions
         self.on_close = on_close
         self.receive = QueueReceive(max_size=self.config.websocket.max_queue)
         self.task: asyncio.Task[None] | None = None
@@ -74,7 +76,7 @@ class H3WebSocketSession:
             raise ProtocolError('unsupported websocket version')
 
     async def start(self) -> None:
-        scope = build_websocket_scope(self.request, client=self.client, server=self.server, scheme=self.scheme, root_path=self.config.proxy.root_path, proxy=self.config.proxy)
+        scope = build_websocket_scope(self.request, client=self.client, server=self.server, scheme=self.scheme, extensions=self.scope_extensions, root_path=self.config.proxy.root_path, proxy=self.config.proxy)
         await self.receive.put(websocket_connect())
         self.task = asyncio.create_task(self._run_app(scope), name=f'tigrcorn-h3-ws-{self.request.path}')
         if self.keepalive is not None:

@@ -142,11 +142,13 @@ def test_http2_concurrent_request_streams_share_parent_connection_inventory() ->
 
 async def _assert_http2_concurrent_request_streams_share_parent_connection_inventory() -> None:
     seen_paths: list[str] = []
+    seen_identity: dict[str, dict] = {}
     gate = asyncio.Event()
     both_seen = asyncio.Event()
 
     async def app(scope, receive, send):
         seen_paths.append(scope["path"])
+        seen_identity[scope["path"]] = scope["extensions"]["tigr.transport_identity"]
         if len(seen_paths) == 2:
             both_seen.set()
         await gate.wait()
@@ -167,10 +169,17 @@ async def _assert_http2_concurrent_request_streams_share_parent_connection_inven
         inventory = server.describe()["connection_inventory"]
         connection = next(iter(inventory["connections"].values()))
         assert connection["state"] == "open"
-        assert connection["session_ids"] == ["h2:conn:listener:0:1:1", "h2:conn:listener:0:1:3"]
+        connection_id = connection["connection_id"]
+        assert connection["session_ids"] == [f"h2:{connection_id}:1", f"h2:{connection_id}:3"]
+        assert {item["connection_id"] for item in seen_identity.values()} == {connection_id}
+        assert {item["http_stream_id"] for item in seen_identity.values()} == {"1", "3"}
+        assert len({item["request_id"] for item in seen_identity.values()}) == 2
         sessions = inventory["sessions"]
         assert {session["metadata"]["path"] for session in sessions.values()} == {"/one", "/two"}
         assert {session["kind"] for session in sessions.values()} == {"http-request"}
+        for session in sessions.values():
+            metadata = session["metadata"]
+            assert metadata["tigr.transport_identity"] == seen_identity[metadata["path"]]
 
         gate.set()
         await _read_response_ends(reader, {1, 3})

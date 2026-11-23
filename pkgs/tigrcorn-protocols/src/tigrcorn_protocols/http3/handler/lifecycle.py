@@ -19,6 +19,7 @@ class HTTP3LifecycleMixin:
         return {
             "addr": f"{session.addr[0]}:{session.addr[1]}",
             "h3_session_id": session.runtime_id,
+            "connection_id": self._connection_id_for_session(session),
             "local_cid": session.quic.local_cid.hex(),
             "remote_cid": session.quic.remote_cid.hex()
             if isinstance(session.quic.remote_cid, bytes)
