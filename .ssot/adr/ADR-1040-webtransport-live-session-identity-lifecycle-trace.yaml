@@ -31,3 +31,7 @@ body: |-
   WebTransport session and child-stream identities key distinct transport leases. Disconnect, reset, cancellation, and shutdown report terminal events exactly once. The Tigrbl application independently cleans up subscription leases; transport session identity does not establish authenticated tenant identity.
   
   Governed by adr:1077, adr:1078, adr:1079; configuration contract spc:1014.
+
+  ## Draft transport identity extension
+
+  Draft ADR-1080 requires two WebTransport sessions on one QUIC connection to share the stable connection ID and retain distinct transport session IDs. Each child stream or datagram preserves the owning session through dispatch and terminal cleanup. Keep the H2 fallback and H3 carrier evidence separate.

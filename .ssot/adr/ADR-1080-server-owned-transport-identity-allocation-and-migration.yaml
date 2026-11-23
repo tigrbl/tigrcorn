@@ -1,0 +1,29 @@
+schema_version: "0.8.0"
+kind: "adr"
+id: "adr:1080"
+number: 1080
+slug: "server-owned-transport-identity-allocation-and-migration"
+title: "Server-owned transport identity allocation and migration"
+status: "draft"
+origin: "repo-local"
+decision_date: null
+tags: []
+summary: "Assign stable transport IDs at their protocol lifecycle boundaries and reuse those IDs in ASGI projection, the runtime inventory, and supported diagnostics."
+supersedes: []
+superseded_by: []
+status_notes: []
+references: []
+body: |-
+  Assign stable transport IDs at their protocol lifecycle boundaries and reuse those IDs in ASGI projection, the runtime inventory, and supported diagnostics.
+  
+  ## Decision
+  
+  - Allocate a server-owned opaque `connection_id` once when a connection is accepted, with a namespace that prevents collisions across workers and process lifetimes. Retain it through QUIC path migration and wire CID rotation. A newly accepted connection receives a fresh ID. Peer address and protocol CIDs remain separately scoped diagnostics.
+  - Allocate a fresh `request_id` per HTTP exchange, including consecutive HTTP/1.1 keep-alive requests and concurrent HTTP/2 or HTTP/3 requests. Preserve the native HTTP stream identity where available. Allocate a `transport_session_id` once for each WebSocket or WebTransport session and retain it through accept, close, and disconnect. Associate the upgrade or CONNECT exchange with the session it establishes.
+  - Resolve WebTransport streams and datagrams from the live owning transport session. Keep native and capsule-backed lane identity under each carrier policy. Reuse the same stable connection ID across sibling sessions on one QUIC connection. The connection inventory observes IDs assigned by protocol owners.
+  - Use one projection implementation for the versioned extension governed by tigr-asgi-contract ADR-1048. Publish canonical scope identity alongside existing Tigrcorn metadata during migration. Keep supported diagnostics and qlog joinable using the same lifecycle IDs under their existing export and redaction policies.
+  - Retire duplicate internal ID construction once all projection paths share the lifecycle identities. Phase out public legacy aliases only after consumer adoption and a compatible release decision.
+  
+  ## Verification
+  
+  Compare emitted scopes and inventory for HTTP/1.1 keep-alive, concurrent H2 and H3 exchanges, and WebSocket upgrade through disconnect. Exercise two WT sessions on one QUIC connection with interleaved lanes. Verify connection identity stability through a path change or CID rotation, and fresh connection and transport-session IDs on reconnect.

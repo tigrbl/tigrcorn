@@ -25,3 +25,7 @@ body: |-
   - Every first-class Tigrcorn feature needs an ASGI3 availability decision.
   - Extensions must be documented, versioned, and covered by compatibility tests.
   - Standard ASGI3 behavior remains unchanged for apps that ignore extensions.
+
+  ## Draft transport identity extension
+
+  Draft ADR-1080 adopts the versioned transport identity extension governed by tigr-asgi-contract ADR-1048. Publish the canonical projection alongside legacy Tigrcorn metadata through the compatibility period and verify both projections refer to the same server-owned lifecycle objects.

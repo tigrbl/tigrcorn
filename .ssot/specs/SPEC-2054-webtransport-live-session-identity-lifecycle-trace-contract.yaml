@@ -37,6 +37,10 @@ body: |-
   Account WebTransport session and child-stream lifetimes separately. Session close drains child leases; individual child refusal does not fabricate an HTTP status or corrupt existing session state.
   
   Related new contracts: spc:1009, spc:1010, spc:1012.
+
+  ## Draft transport identity and subscription extension
+
+  Draft SPEC-2091 requires exercising two accepted WebTransport sessions on one underlying QUIC connection. Verify a shared connection_id, distinct transport_session_id values, correct ownership under interleaved streams and datagrams, and terminal events attributed to the owner. Keep H2 fallback conformance and carrier evidence explicit.
 spec_kind: "operational"
 adr_ids:
   - "adr:1011"

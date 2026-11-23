@@ -52,6 +52,10 @@ body: |-
   - Client-session topology classification remains governed by SPEC-2053.
   - WebTransport live session trace obligations remain governed by SPEC-2054.
   - Runtime capability discovery remains governed by SPEC-2055.
+
+  ## Draft transport identity and subscription extension
+
+  Under draft SPEC-2091, expose the same server-issued connection, exchange, and transport session identities in the inventory and ASGI projection. Inventory rows observe protocol-owned transitions. Apply existing redaction to protocol metadata and keep connection-scoped identifiers out of unbounded metrics dimensions.
 spec_kind: "operational"
 adr_ids:
   - "adr:1067"

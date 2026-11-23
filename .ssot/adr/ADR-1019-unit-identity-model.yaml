@@ -25,3 +25,7 @@ body: |-
   - Contract-native and ASGI3 paths can be compared by shared identity fields.
   - Observability and conformance evidence can reference stable runtime units.
   - Adapter-created identifiers must be deterministic within a connection or request lifetime.
+
+  ## Draft transport identity extension
+
+  Draft ADR-1080 distinguishes connection, HTTP exchange, transport session, native lane, and individual unit identities. Dispatch and adapters project the IDs assigned by the owning lifecycle. Logs and conformance records reuse those IDs for drillback.

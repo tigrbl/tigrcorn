@@ -56,3 +56,7 @@ body: |-
   Inventory reads effective admission policy and counts without owning lease mutation. Report worker/instance scope, refusals, and configuration provenance; redact source identities and keep metric cardinality bounded.
   
   Governed by adr:1077, adr:1078, adr:1079; configuration contract spc:1014.
+
+  ## Draft transport identity extension
+
+  Draft ADR-1080 requires inventory records and ASGI scope metadata to use the same server-owned connection, exchange, and transport session IDs. Protocol owners assign and retain those IDs and report observed transitions. The read-oriented inventory observes them under its existing redaction and cardinality policy.

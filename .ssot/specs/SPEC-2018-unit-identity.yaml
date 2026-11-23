@@ -25,5 +25,9 @@ body: |-
   - Identifiers are preserved across event emission, logging, metrics, and evidence.
   - ASGI/3 compatibility exposes identifiers through extension metadata.
   - Adapter-created identifiers are stable for the lifetime of the associated runtime unit.
+
+  ## Draft transport identity and subscription extension
+
+  Apply draft SPEC-2091 to keep connection, exchange, transport session, lane, and unit identities distinct. Dispatch, scope builders, and diagnostics reuse the protocol owner's IDs. A derived record ID does not replace the identity of its parent.
 spec_kind: "local-policy"
 adr_ids: []

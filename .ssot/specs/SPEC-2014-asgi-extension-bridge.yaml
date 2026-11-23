@@ -38,6 +38,10 @@ body: |-
   Any exposed admission metadata uses a versioned optional extension, immutable identities and terminal reasons, and effective scopes. Apps receive no authority to release transport leases.
   
   Related new contracts: spc:1013.
+
+  ## Draft transport identity and subscription extension
+
+  Publish the draft SPEC-2091 projection of tigr-asgi-contract SPEC-1054 as a versioned ASGI extension. During migration, emit the existing Tigrcorn metadata alongside the new projection from the same lifecycle state. Prove both v1-aware and legacy consumers can use their respective fields.
 spec_kind: "local-policy"
 adr_ids:
   - "adr:1077"

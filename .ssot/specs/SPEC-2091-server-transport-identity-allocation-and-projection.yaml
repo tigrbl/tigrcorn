@@ -1,0 +1,47 @@
+schema_version: "0.8.0"
+kind: "spec"
+id: "spc:2091"
+number: 2091
+slug: "server-transport-identity-allocation-and-projection"
+title: "Server Transport Identity Allocation and Projection"
+status: "draft"
+origin: "repo-local"
+decision_date: null
+tags: []
+summary: "Define server-side allocation, ownership, and ASGI projection of stable transport identities across HTTP, WebSocket, and WebTransport."
+supersedes: []
+superseded_by: []
+status_notes: []
+references: []
+body: |-
+  Define server-side allocation, ownership, and ASGI projection of stable transport identities across HTTP, WebSocket, and WebTransport.
+  
+  ## Allocation and lifetime
+  
+  | Identity | Allocation point and lifetime |
+  | --- | --- |
+  | connection_id | Allocate once when the TCP-family connection or logical QUIC connection is accepted, before projecting a child exchange. Include enough namespace or entropy to avoid collisions across workers and process lifetimes. Reuse through QUIC path migration and wire CID rotation. Allocate afresh on reconnect. |
+  | request_id | Allocate once when an HTTP exchange is established, before invoking the ASGI app. Consecutive HTTP/1.1 keep-alive exchanges and concurrent H2 or H3 request streams get distinct IDs. |
+  | transport_session_id | Allocate once for each WebSocket or WebTransport protocol session when the carrier creates its session state. Preserve through acceptance, events, close, and cleanup. Associate the upgrade or CONNECT HTTP exchange with the session it establishes. |
+  | http_stream_id and WT lane IDs | Project known IDs from the protocol owner. Scope an HTTP carrier stream to the connection. Scope each WebTransport stream or datagram to its live transport session and preserve its native or capsule-backed carrier semantics. |
+  
+  Use the protocol owner's connection object as the lifetime authority. Keep peer address and wire CIDs as separate protocol metadata. An app event or an inventory update does not allocate or replace a server identity.
+  
+  ## Projection and migration
+  
+  Use one projection helper from the HTTP/1.1, HTTP/2, HTTP/3, WebSocket, and WebTransport scope builders. Publish tigr-asgi-contract SPEC-1054 v1 in raw ASGI extension metadata. For a session scope the opening request_id is a handshake reference. The scope's transport_session_id is authoritative for its subsequent carrier events. Cross-check legacy session fields with the owning session.
+  
+  During migration, publish the canonical extension and existing Tigrcorn metadata together. Preserve legacy field formats, including historically exposed wire CIDs. Expose the stable opaque connection key through the new extension, inventory, and supported diagnostics. Use the same IDs for trace joins without elevating inspection or export to lifecycle authority. Retain export and redaction policy and avoid per-identity metric labels.
+  
+  Retire duplicate internal allocation once all scope paths use the shared protocol identities. Remove a public legacy alias only after downstream compatibility coverage demonstrates adoption and a release explicitly identifies the change.
+  
+  ## Conformance
+  
+  Prove identity stability and distinct exchanges on HTTP/1.1 keep-alive and concurrent H2 and H3. Prove handshake-to-session attribution and cleanup on WebSocket. On one QUIC connection, interleave streams and datagrams from two accepted WT sessions and verify distinct transport sessions, correct lane ownership, and a shared connection ID. Exercise a path change or CID rotation and reconnect. Compare ASGI metadata, inventory, and supported diagnostics. Verify that an app unaware of v1 can still consume the existing projection.
+spec_kind: "normative"
+adr_ids:
+  - "adr:1080"
+  - "adr:1015"
+  - "adr:1019"
+  - "adr:1040"
+  - "adr:1067"
