@@ -48,10 +48,32 @@ body: |-
 
   Boundaries:
 
-  - This SPEC is diagnostics-only. It does not add an admin HTTP route, CLI command, public stability promise beyond `describe()`, or a new connection lifecycle manager.
+  - This SPEC is diagnostics-only. It defines startup flags for the inventory caps and exposes diagnostics through `describe()`. Public diagnostics stability remains scoped to `describe()`. It adds no admin HTTP route, standalone CLI command, or connection lifecycle manager.
   - Client-session topology classification remains governed by SPEC-2053.
   - WebTransport live session trace obligations remain governed by SPEC-2054.
   - Runtime capability discovery remains governed by SPEC-2055.
+
+  ## Closed-record retention
+
+  Each server worker shall apply these limits to its own diagnostic inventory.
+
+  | Record type | TOML key | CLI flag | Default |
+  | --- | --- | --- | ---: |
+  | Closed protocol sessions | `[inventory].max_closed_sessions` | `--inventory-max-closed-sessions` | 1024 |
+  | Closed connections eligible for eviction | `[inventory].max_closed_connections` | `--inventory-max-closed-connections` | 1024 |
+
+  - Accept nonnegative integers. Reject negative values, booleans, non-integer values, unknown inventory keys, and malformed inventory tables. An explicit CLI value overrides the corresponding TOML value, including zero. Omitted values follow normal configuration precedence. Zero removes eligible closed records immediately.
+  - Apply the session cap on session close. Evict the oldest closed sessions first, including sessions on active connections. Remove each evicted session ID from its parent connection.
+  - Apply the connection cap on connection close and when a closed connection's last active session closes. Evict the oldest eligible closed connection first. A closed connection remains ineligible while it has active sessions and later becomes eligible at its original close position. The count of all closed connections can temporarily exceed the cap during teardown.
+  - On connection eviction, remove its remaining closed sessions and unlink the connection from its peer. Remove the peer if it has no retained connections. This cascade may reduce session history below its cap.
+  - Keep active records exempt. First close determines eviction order. A repeated close preserves that order. Keep the existing snapshot shape and count only retained records. Closed records within the caps may remain during idle periods.
+
+  ### Acceptance
+
+  - At the defaults, complete one warm-up request and 5,000 more fresh HTTP/1.1 connections, with one request per connection. After teardown and through idle, the snapshot contains the newest 1,024 closed connections, their 1,024 closed sessions, and zero active connections and sessions. All retained peer, connection, and session references resolve.
+  - With one HTTP/1.1 keep-alive connection, complete more requests than the configured session cap. The connection stays active and visible. Only the newest closed sessions within the cap remain, with matching session IDs on the connection.
+  - Exercise a closed parent with an active child session, repeated closes, and zero limits. Verify deferral, original close order, cascading cleanup, and active-record preservation.
+  - Verify TOML defaults and overrides, CLI precedence including zero, invalid input rejection, and preservation of resolved limits across worker configuration serialization.
 
   ## Draft transport identity and subscription extension
 
@@ -61,3 +83,4 @@ adr_ids:
   - "adr:1067"
   - "adr:1002"
   - "adr:1039"
+  - "adr:1081"

@@ -81,6 +81,8 @@
     "http.shutdown_timeout": 30.0,
     "http.trailer_policy": "pass",
     "http.write_timeout": 30.0,
+    "inventory.max_closed_connections": 1024,
+    "inventory.max_closed_sessions": 1024,
     "listeners[0].alpn_protocols[0]": "http/1.1",
     "listeners[0].backlog": 2048,
     "listeners[0].bind": null,
@@ -1334,6 +1336,20 @@
       "flag": "--stream-open-rate-per-source",
       "parser_default": null,
       "review_status": "reviewed_phase2"
+    },
+    {
+      "config_path": "inventory.max_closed_sessions",
+      "effective_default": 1024,
+      "flag": "--inventory-max-closed-sessions",
+      "parser_default": null,
+      "review_status": "reviewed_phase2"
+    },
+    {
+      "config_path": "inventory.max_closed_connections",
+      "effective_default": 1024,
+      "flag": "--inventory-max-closed-connections",
+      "parser_default": null,
+      "review_status": "reviewed_phase2"
     }
   ],
   "normalization_backfills_flat": {
@@ -1437,6 +1453,6 @@
     "webtransport.profiles.to[1]": "draft13",
     "webtransport.profiles.to[2]": "ietf-current"
   },
-  "parser_public_flag_count": 162,
+  "parser_public_flag_count": 164,
   "profile": "default"
 }

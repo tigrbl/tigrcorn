@@ -1,0 +1,40 @@
+schema_version: "0.8.0"
+kind: "adr"
+id: "adr:1081"
+number: 1081
+slug: "retention"
+title: "Bounded retention for runtime inventory records"
+status: "accepted"
+origin: "repo-local"
+decision_date: null
+tags: []
+summary: "Closed connection and protocol-session records accumulate for the lifetime of a worker inventory. A loopback replay of one warm-up request and 5,000 fresh HTTP/1.1 connections left 5,001 closed records of each type after idle."
+supersedes: []
+superseded_by: []
+status_notes:
+  -
+    status: "accepted"
+    note: "Accepted to bound closed diagnostic history per worker."
+    at: "2026-12-02T06:49:44Z"
+references: []
+body: |-
+  # Bounded retention for runtime inventory records
+
+  ## Context
+
+  Closed connection and protocol-session records accumulate for the lifetime of a worker inventory. A loopback replay of one warm-up request and 5,000 fresh HTTP/1.1 connections left 5,001 closed records of each type after idle.
+
+  ## Decision
+
+  - Give each worker independent caps on closed session records and eligible closed connection records. Each cap defaults to 1,024. Operators can configure the caps through TOML and matching CLI flags. CLI values take precedence over TOML values. Zero removes eligible closed records immediately.
+  - Enforce the caps on close. Evict the oldest eligible records by first close order. Active records are exempt. A closed connection becomes eligible when its last active session closes, using its original close position. A repeated close preserves that position. Closed connections awaiting their last session can temporarily raise the total above the connection cap.
+  - Unlink an evicted session from its parent. Evicting a connection removes its remaining closed sessions and unlinks it from its peer. Remove the peer when its last retained connection goes away. Cascading cleanup can leave fewer closed sessions than the session cap allows.
+  - Preserve the deterministic snapshot shape. Totals describe records still retained, including active records. Closed records within the caps may remain visible during idle periods.
+
+  ## Rationale
+
+  An independent session cap bounds completed request history on a long-lived connection. Close-driven eviction frees references as traffic completes. Preserving active records and their parents keeps diagnostics coherent during teardown.
+
+  ## Related decisions
+
+  ADR-1067 governs lifecycle ownership. Inventory eviction affects diagnostic records only. Protocol and transport owners retain control of sockets, sessions, streams, and leases. SPEC-2081 defines the configuration and acceptance contract.

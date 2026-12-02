@@ -6,6 +6,7 @@ from typing import Literal
 from .admission import AdmissionConfig
 from .app import AppConfig, HooksConfig, ProcessConfig
 from .http import HTTPConfig, StaticConfig, WebSocketConfig
+from .inventory import InventoryConfig
 from .observability import LoggingConfig, MetricsConfig
 from .scheduler import SchedulerConfig
 from .security import ProxyConfig, TLSConfig
@@ -30,6 +31,7 @@ class ServerConfig:
     scheduler: SchedulerConfig = field(default_factory=SchedulerConfig)
     hooks: HooksConfig = field(default_factory=HooksConfig)
     debug: bool = False
+    inventory: InventoryConfig = field(default_factory=InventoryConfig)
 
     @property
     def lifespan(self) -> Literal["auto", "on", "off"]:

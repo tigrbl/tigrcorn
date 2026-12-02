@@ -166,6 +166,8 @@ This page is generated from the runtime default audit and reviewed flag-contract
 | `--stream-open-rate-per-instance` | `admission.stream_open_rate_per_instance` | `None` | `None` | `reviewed_phase2` |
 | `--stream-open-rate-per-session` | `admission.stream_open_rate_per_session` | `None` | `None` | `reviewed_phase2` |
 | `--stream-open-rate-per-source` | `admission.stream_open_rate_per_source` | `None` | `None` | `reviewed_phase2` |
+| `--inventory-max-closed-sessions` | `inventory.max_closed_sessions` | `None` | `1024` | `reviewed_phase2` |
+| `--inventory-max-closed-connections` | `inventory.max_closed_connections` | `None` | `1024` | `reviewed_phase2` |
 
 ## Profile audits
 

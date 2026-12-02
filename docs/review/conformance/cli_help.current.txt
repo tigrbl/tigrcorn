@@ -116,6 +116,8 @@ usage: tigrcorn [-h] [--app-interface {auto,tigr-asgi-contract,asgi3}]
                 [--stream-open-rate-per-instance STREAM_OPEN_RATE_PER_INSTANCE]
                 [--stream-open-burst-per-instance STREAM_OPEN_BURST_PER_INSTANCE]
                 [--max-tracking-entries MAX_TRACKING_ENTRIES]
+                [--inventory-max-closed-sessions INVENTORY_MAX_CLOSED_SESSIONS]
+                [--inventory-max-closed-connections INVENTORY_MAX_CLOSED_CONNECTIONS]
                 [app]
 
 ASGI3-compatible transport server
@@ -467,3 +469,11 @@ Transport admission:
                         Transport admission: stream open burst per instance
   --max-tracking-entries MAX_TRACKING_ENTRIES
                         Transport admission: max tracking entries
+
+Diagnostic inventory:
+  --inventory-max-closed-sessions INVENTORY_MAX_CLOSED_SESSIONS
+                        Maximum closed session records per worker (default:
+                        1024, 0: retain none)
+  --inventory-max-closed-connections INVENTORY_MAX_CLOSED_CONNECTIONS
+                        Maximum eligible closed connection records per worker
+                        (default: 1024, 0: retain none)

@@ -3,6 +3,7 @@ from __future__ import annotations
 from .admission import AdmissionConfig
 from .app import AppConfig, HooksConfig, ProcessConfig
 from .http import HTTPConfig, StaticConfig, WebSocketConfig
+from .inventory import InventoryConfig
 from .observability import LoggingConfig, MetricsConfig
 from .scheduler import SchedulerConfig
 from .security import ProxyConfig, TLSConfig
@@ -23,6 +24,7 @@ __all__ = [
     "CongestionControlConfig",
     "HTTPConfig",
     "HooksConfig",
+    "InventoryConfig",
     "ListenerConfig",
     "ListenerKind",
     "LoggingConfig",

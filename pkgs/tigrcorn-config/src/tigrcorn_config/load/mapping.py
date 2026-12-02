@@ -7,13 +7,19 @@ from typing import Any, Mapping
 from tigrcorn_config.defaults import default_config
 from tigrcorn_config.files import load_config_source
 from tigrcorn_config.merge import merge_config_dicts
-from tigrcorn_config.model import CongestionControlConfig, ListenerConfig, ServerConfig
+from tigrcorn_config.model import (
+    CongestionControlConfig,
+    InventoryConfig,
+    ListenerConfig,
+    ServerConfig,
+)
 from tigrcorn_config.normalize import normalize_config
 from tigrcorn_config.profiles import (
     resolve_effective_profile_mapping,
     resolve_requested_profile,
 )
 from tigrcorn_config.validate import validate_config
+from tigrcorn_core.errors import ConfigError
 
 
 def _dataclass_to_dict(value: Any) -> Any:
@@ -40,6 +46,8 @@ def _apply_mapping(target: Any, data: Mapping[str, Any]) -> None:
 
             if isinstance(target, AdmissionConfig):
                 raise ValueError(f"unknown admission field: {key}")
+            if isinstance(target, InventoryConfig):
+                raise ConfigError(f"unknown inventory field: {key}")
             continue
         current = getattr(target, key)
         if isinstance(current, list) and key == "listeners" and isinstance(value, list):

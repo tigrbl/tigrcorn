@@ -48,6 +48,28 @@ Public config-loading surfaces:
 
 Use this model whenever you document or debug configuration behavior. The CLI is allowed to override everything else; defaults are the last resort.
 
+## Diagnostic inventory retention
+
+Each worker retains up to 1,024 closed protocol sessions and 1,024 eligible
+closed connections by default. The server TOML file can set either limit.
+
+```toml
+[inventory]
+max_closed_sessions = 1024
+max_closed_connections = 1024
+```
+
+Use `--inventory-max-closed-sessions` or `--inventory-max-closed-connections`
+to override the corresponding setting. Both accept nonnegative integers.
+Set a limit to `0` to discard eligible records as they close.
+
+Tigrcorn evicts the oldest eligible closed records first. Active sessions and
+connections stay visible. A closed connection with an active session becomes
+eligible when its last active session closes. Evicting a connection also removes
+its remaining closed sessions and removes its peer record when no retained
+connections reference that peer. Closed records within the limits can remain
+visible while the worker is idle.
+
 ## Common launch recipes
 
 ### Minimal HTTP/1.1 + HTTP/2 launch
