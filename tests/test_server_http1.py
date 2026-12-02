@@ -39,6 +39,10 @@ class HTTP1ServerTests(unittest.IsolatedAsyncioTestCase):
             if close:
                 self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"")
 
+        async def wait_for_sessions_to_close():
+            while server.connection_inventory()["counts"]["active_sessions"]:
+                await asyncio.sleep(0)
+
         try:
             for _ in range(6):
                 reader, writer = await asyncio.open_connection("127.0.0.1", port)
@@ -56,9 +60,7 @@ class HTTP1ServerTests(unittest.IsolatedAsyncioTestCase):
             try:
                 for index in range(6):
                     await request(reader, writer, f"/keep-alive-{index}".encode())
-                async with asyncio.timeout(2):
-                    while server.connection_inventory()["counts"]["active_sessions"]:
-                        await asyncio.sleep(0)
+                await asyncio.wait_for(wait_for_sessions_to_close(), 2)
                 snapshot = server.connection_inventory()
                 self.assertEqual(snapshot["counts"]["active_connections"], 1)
                 self.assertEqual(snapshot["counts"]["sessions"], 3)
