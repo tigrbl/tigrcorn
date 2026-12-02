@@ -51,6 +51,26 @@ def test_http3_handler_registers_updates_and_closes_connection_inventory() -> No
     assert snapshot["peers"][peer_id_from_address("203.0.113.10:4433")]["connection_ids"] == [connection_id]
 
 
+def test_http3_connection_close_defers_eviction_until_its_session_closes() -> None:
+    inventory = RuntimeConnectionInventory(max_closed_connections=0)
+    handler = _handler(inventory)
+    session = HTTP3Session(
+        addr=("203.0.113.10", 4433),
+        quic=QuicConnection(is_client=False, secret=b"shared", local_cid=b"localcid"),
+    )
+    handler._assign_session_runtime_id(session)
+    handler._register_h3_connection(session)
+    inventory.open_session(
+        "request", connection_id=handler._connection_id_for_session(session), kind="http-request"
+    )
+
+    handler._close_h3_connection(session, reason="test-close")
+    assert inventory.snapshot()["counts"]["active_sessions"] == 1
+    assert inventory.snapshot()["counts"]["connections"] == 1
+    inventory.close_session("request", reason="request-complete")
+    assert set(inventory.snapshot()["counts"].values()) == {0}
+
+
 def test_connection_identity_survives_path_and_wire_cid_changes() -> None:
     handler = _handler(RuntimeConnectionInventory())
     session = HTTP3Session(

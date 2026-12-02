@@ -515,9 +515,9 @@
         "RFC 7692",
         "RFC 8441",
         "RFC 9220",
-        "RFC 9110 §9.3.6",
-        "RFC 9110 §6.5",
-        "RFC 9110 §8"
+        "RFC 9110 \u00a79.3.6",
+        "RFC 9110 \u00a76.5",
+        "RFC 9110 \u00a78"
       ],
       "default_value": "defaults file",
       "validation_rules": [
@@ -1214,8 +1214,64 @@
       "interop_scenarios": [],
       "deployment_profiles": [],
       "performance_profiles": []
+    },
+    {
+      "flag_id": "inventory_max_closed_sessions",
+      "flags": [
+        "--inventory-max-closed-sessions"
+      ],
+      "family": "Diagnostic inventory",
+      "config_path": "inventory.max_closed_sessions",
+      "claim_class": "pure_operator",
+      "rfc_targets": [],
+      "validation_rules": [
+        "nonnegative integer",
+        "booleans rejected"
+      ],
+      "unit_tests": [
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_limits_follow_config_precedence_and_round_trip",
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_rejects_invalid_toml",
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_rejects_negative_cli_and_invalid_programmatic_limit",
+        "tests/test_server_http1.py::HTTP1ServerTests::test_http11_inventory_retention_with_fresh_and_keep_alive_connections"
+      ],
+      "interop_scenarios": [],
+      "deployment_profiles": [
+        "http1_baseline",
+        "http2_tls",
+        "http3_quic"
+      ],
+      "performance_profiles": [],
+      "default_value": 1024
+    },
+    {
+      "flag_id": "inventory_max_closed_connections",
+      "flags": [
+        "--inventory-max-closed-connections"
+      ],
+      "family": "Diagnostic inventory",
+      "config_path": "inventory.max_closed_connections",
+      "claim_class": "pure_operator",
+      "rfc_targets": [],
+      "validation_rules": [
+        "nonnegative integer",
+        "booleans rejected"
+      ],
+      "unit_tests": [
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_limits_follow_config_precedence_and_round_trip",
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_rejects_invalid_toml",
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_rejects_negative_cli_and_invalid_programmatic_limit",
+        "tests/test_server_http1.py::HTTP1ServerTests::test_http11_inventory_retention_with_fresh_and_keep_alive_connections"
+      ],
+      "interop_scenarios": [],
+      "deployment_profiles": [
+        "http1_baseline",
+        "http2_tls",
+        "http3_quic"
+      ],
+      "performance_profiles": [],
+      "default_value": 1024
     }
   ],
-  "public_flag_string_count": 162,
-  "promotion_ready_count": 162
+  "public_flag_string_count": 164,
+  "promotion_ready_count": 164
 }

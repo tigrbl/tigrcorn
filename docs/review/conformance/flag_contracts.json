@@ -12420,6 +12420,126 @@
         "required_companion": "--stream-open-burst-per-source",
         "sample": 2.5
       }
+    },
+    {
+      "claim_class": "pure_operator",
+      "claim_text": "Per-worker diagnostic history limit for closed sessions. Zero immediately evicts eligible records.",
+      "config_path": "inventory.max_closed_sessions",
+      "contract_id": "inventory_max_closed_sessions",
+      "default": 1024,
+      "deployment_profiles": [
+        "http1_baseline",
+        "http2_tls",
+        "http3_quic"
+      ],
+      "disable_form": "--inventory-max-closed-sessions 0",
+      "family": "Diagnostic inventory",
+      "flag_id": "inventory_max_closed_sessions",
+      "flag_strings": [
+        "--inventory-max-closed-sessions"
+      ],
+      "help_text": "Maximum closed session records per worker (default: 1024, 0: retain none)",
+      "interop_scenarios": [],
+      "parser_default": null,
+      "performance_profiles": [],
+      "phase2_review": {
+        "default_audit": "DEFAULT_AUDIT.json",
+        "help_parity": true,
+        "profile_defaults_dir": ".ssot/reports/profile-defaults",
+        "profile_overrides": {},
+        "review_status": "reviewed_phase2",
+        "reviewed": true,
+        "runtime_parity": true
+      },
+      "rfc_targets": [],
+      "runtime_modules": [
+        "pkgs/tigrcorn-config/src/tigrcorn_config/model/inventory.py",
+        "pkgs/tigrcorn-config/src/tigrcorn_config/load/namespace.py",
+        "pkgs/tigrcorn-runtime/src/tigrcorn_runtime/cli.py",
+        "pkgs/tigrcorn-runtime/src/tigrcorn_runtime/server/runner/base.py",
+        "pkgs/tigrcorn-protocols/src/tigrcorn_protocols/sessions/inventory.py"
+      ],
+      "scope": "worker",
+      "status": {
+        "contract_defined": true,
+        "current_evidence_state": "local_conformance",
+        "current_runtime_state": "implemented",
+        "promotion_ready": true
+      },
+      "unit_tests": [
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_limits_follow_config_precedence_and_round_trip",
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_rejects_invalid_toml",
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_rejects_negative_cli_and_invalid_programmatic_limit",
+        "tests/test_server_http1.py::HTTP1ServerTests::test_http11_inventory_retention_with_fresh_and_keep_alive_connections"
+      ],
+      "validation_rules": [
+        "nonnegative integer",
+        "booleans rejected"
+      ],
+      "value_space": {
+        "kind": "integer",
+        "sample": 0
+      }
+    },
+    {
+      "claim_class": "pure_operator",
+      "claim_text": "Per-worker diagnostic history limit for closed connections. Zero immediately evicts eligible records.",
+      "config_path": "inventory.max_closed_connections",
+      "contract_id": "inventory_max_closed_connections",
+      "default": 1024,
+      "deployment_profiles": [
+        "http1_baseline",
+        "http2_tls",
+        "http3_quic"
+      ],
+      "disable_form": "--inventory-max-closed-connections 0",
+      "family": "Diagnostic inventory",
+      "flag_id": "inventory_max_closed_connections",
+      "flag_strings": [
+        "--inventory-max-closed-connections"
+      ],
+      "help_text": "Maximum eligible closed connection records per worker (default: 1024, 0: retain none)",
+      "interop_scenarios": [],
+      "parser_default": null,
+      "performance_profiles": [],
+      "phase2_review": {
+        "default_audit": "DEFAULT_AUDIT.json",
+        "help_parity": true,
+        "profile_defaults_dir": ".ssot/reports/profile-defaults",
+        "profile_overrides": {},
+        "review_status": "reviewed_phase2",
+        "reviewed": true,
+        "runtime_parity": true
+      },
+      "rfc_targets": [],
+      "runtime_modules": [
+        "pkgs/tigrcorn-config/src/tigrcorn_config/model/inventory.py",
+        "pkgs/tigrcorn-config/src/tigrcorn_config/load/namespace.py",
+        "pkgs/tigrcorn-runtime/src/tigrcorn_runtime/cli.py",
+        "pkgs/tigrcorn-runtime/src/tigrcorn_runtime/server/runner/base.py",
+        "pkgs/tigrcorn-protocols/src/tigrcorn_protocols/sessions/inventory.py"
+      ],
+      "scope": "worker",
+      "status": {
+        "contract_defined": true,
+        "current_evidence_state": "local_conformance",
+        "current_runtime_state": "implemented",
+        "promotion_ready": true
+      },
+      "unit_tests": [
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_limits_follow_config_precedence_and_round_trip",
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_rejects_invalid_toml",
+        "tests/test_phase2_cli_config_surface_pytest.py::test_inventory_rejects_negative_cli_and_invalid_programmatic_limit",
+        "tests/test_server_http1.py::HTTP1ServerTests::test_http11_inventory_retention_with_fresh_and_keep_alive_connections"
+      ],
+      "validation_rules": [
+        "nonnegative integer",
+        "booleans rejected"
+      ],
+      "value_space": {
+        "kind": "integer",
+        "sample": 0
+      }
     }
   ],
   "current_authoritative_boundary": "docs/review/conformance/certification_boundary.json",
@@ -12443,7 +12563,7 @@
     ],
     "promotion_ready_rows": 162,
     "review_status": "reviewed_phase2",
-    "reviewed_contract_rows": 162,
+    "reviewed_contract_rows": 164,
     "runtime_gap_flags": [],
     "strict_target_pending_flags": [
       "--connect-allow",
@@ -12460,14 +12580,14 @@
       "--websocket-compression"
     ]
   },
-  "family_count": 8,
+  "family_count": 9,
   "phase2_review": {
     "default_audit": "DEFAULT_AUDIT.json",
     "profile_defaults_dir": ".ssot/reports/profile-defaults",
-    "public_flag_string_count": 162,
+    "public_flag_string_count": 164,
     "review_status": "reviewed_phase2",
     "reviewed": true,
-    "reviewed_contract_rows": 162
+    "reviewed_contract_rows": 164
   },
   "phase3_review": {
     "contract_doc": "docs/conformance/proxy_contract.md",
@@ -12525,7 +12645,7 @@
     "status": "frozen",
     "status_doc": "docs/review/conformance/PROMOTION_CONTRACT_PROMOTION_CONTRACT_FREEZE.md"
   },
-  "public_flag_string_count": 162,
+  "public_flag_string_count": 164,
   "schema_version": 1,
   "strict_target_boundary": "docs/review/conformance/certification_boundary.strict_target.json",
   "target_name": "phase8_family_flag_contracts"

@@ -31,7 +31,10 @@ class _TigrCornServerBase:
         ] = []
         self._datagram_handlers: list[HTTP3DatagramHandler] = []
         self._transport_domain_accounting = TransportDomainAccounting()
-        self._connection_inventory = RuntimeConnectionInventory()
+        self._connection_inventory = RuntimeConnectionInventory(
+            max_closed_sessions=config.inventory.max_closed_sessions,
+            max_closed_connections=config.inventory.max_closed_connections,
+        )
         self._connection_sequence = 0
         self._quic_operational_security: dict[str, QuicOperationalSecurityRuntime] = {}
         self._quic_congestion_controls: dict[int, Any] = {}

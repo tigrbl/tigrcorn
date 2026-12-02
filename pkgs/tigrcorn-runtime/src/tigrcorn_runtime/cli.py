@@ -770,6 +770,19 @@ def build_parser() -> argparse.ArgumentParser:
         admission.add_argument(
             "--" + name.replace("_", "-"), type=admission_type(name), default=None, help=flag_help("--"+name.replace("_","-"))
         )
+    inventory = parser.add_argument_group("Diagnostic inventory")
+    inventory.add_argument(
+        "--inventory-max-closed-sessions",
+        type=int,
+        default=None,
+        help="Maximum closed session records per worker (default: 1024, 0: retain none)",
+    )
+    inventory.add_argument(
+        "--inventory-max-closed-connections",
+        type=int,
+        default=None,
+        help="Maximum eligible closed connection records per worker (default: 1024, 0: retain none)",
+    )
     return parser
 
 

@@ -115,6 +115,17 @@ def test_http2_inventory_helper_opens_and_closes_session_records() -> None:
     assert snapshot["connections"]["conn:test:1"]["counters"]["requests"] == 1
 
 
+def test_http2_session_close_releases_deferred_connection_history() -> None:
+    inventory = RuntimeConnectionInventory(max_closed_connections=0)
+    handler = _handler(inventory)
+    handler._open_inventory_session(1, kind="http-request")
+    inventory.close_connection("conn:test:1")
+    assert inventory.snapshot()["counts"]["active_sessions"] == 1
+    assert inventory.snapshot()["counts"]["connections"] == 1
+    handler._close_inventory_session(1, reason="done")
+    assert set(inventory.snapshot()["counts"].values()) == {0}
+
+
 def test_http2_rst_stream_closes_inventory_session_idempotently() -> None:
     asyncio.run(_assert_http2_rst_stream_closes_inventory_session_idempotently())
 

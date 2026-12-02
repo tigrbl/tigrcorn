@@ -9,9 +9,55 @@ from unittest.mock import patch
 
 from tigrcorn.cli import build_parser
 from tigrcorn.config.load import build_config_from_namespace
+from tigrcorn_config.defaults import default_config
+from tigrcorn_config.load import config_from_mapping
+from tigrcorn_config.validate import validate_config
+from tigrcorn_core.errors import ConfigError
+from tigrcorn_runtime.server.bootstrap import config_payload
 
 
 import pytest
+
+
+def test_inventory_limits_follow_config_precedence_and_round_trip(tmp_path):
+    defaults = default_config().inventory
+    assert defaults.max_closed_sessions == defaults.max_closed_connections == 1024
+    path = tmp_path / "tigrcorn.toml"
+    path.write_text("[inventory]\nmax_closed_sessions = 7\nmax_closed_connections = 5\n", encoding="utf-8")
+    parser = build_parser()
+    file_config = build_config_from_namespace(parser.parse_args(["--config", str(path)]))
+    assert file_config.inventory.max_closed_sessions == 7
+    assert file_config.inventory.max_closed_connections == 5
+    cli_args = ["--config", str(path), "--inventory-max-closed-sessions", "0",
+                "--inventory-max-closed-connections", "2"]
+    config = build_config_from_namespace(parser.parse_args(cli_args))
+    assert config_payload(config)["inventory"] == {"max_closed_sessions": 0, "max_closed_connections": 2}
+    assert config_from_mapping(config_payload(config)).inventory == config.inventory
+
+
+@pytest.mark.parametrize("toml", [
+    "inventory = 1",
+    "[inventory]\nunrecognized = 1",
+    "[inventory]\nmax_closed_sessions = -1",
+    "[inventory]\nmax_closed_connections = true",
+    "[inventory]\nmax_closed_connections = 1.5",
+    '[inventory]\nmax_closed_sessions = "1"',
+])
+def test_inventory_rejects_invalid_toml(tmp_path, toml):
+    path = tmp_path / "tigrcorn.toml"
+    path.write_text(toml, encoding="utf-8")
+    with pytest.raises(ConfigError, match="inventory"):
+        build_config_from_namespace(build_parser().parse_args(["--config", str(path)]))
+
+
+def test_inventory_rejects_negative_cli_and_invalid_programmatic_limit():
+    parser = build_parser()
+    with pytest.raises(ConfigError, match="inventory.max_closed_connections"):
+        build_config_from_namespace(parser.parse_args(["--inventory-max-closed-connections", "-1"]))
+    config = default_config()
+    config.inventory.max_closed_sessions = True
+    with pytest.raises(ConfigError, match="inventory.max_closed_sessions"):
+        validate_config(config)
 
 def test_parser_accepts_grouped_phase2_flags():
     parser = build_parser()

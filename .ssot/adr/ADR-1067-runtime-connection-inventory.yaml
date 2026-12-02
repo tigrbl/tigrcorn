@@ -60,3 +60,7 @@ body: |-
   ## Draft transport identity extension
 
   Draft ADR-1080 requires inventory records and ASGI scope metadata to use the same server-owned connection, exchange, and transport session IDs. Protocol owners assign and retain those IDs and report observed transitions. The read-oriented inventory observes them under its existing redaction and cardinality policy.
+
+  ## Bounded closed-record retention
+
+  ADR-1081 governs per-worker limits and close-driven eviction for closed connection and protocol-session records. Transport and protocol owners retain lifecycle authority. SPEC-2081 defines the configuration and acceptance contract.

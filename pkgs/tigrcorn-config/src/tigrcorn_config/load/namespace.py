@@ -23,6 +23,7 @@ def namespace_to_overrides(ns: Namespace) -> dict[str, Any]:
         "metrics": {},
         "scheduler": {},
         "admission": {},
+        "inventory": {},
     }
 
     from tigrcorn_config.model.admission import ADMISSION_FIELDS
@@ -155,6 +156,8 @@ _LOGGING_EXPLICIT_DESTS = {
 }
 
 _NAMESPACE_MAPPING: dict[str, tuple[str, str]] = {
+    "inventory_max_closed_sessions": ("inventory", "max_closed_sessions"),
+    "inventory_max_closed_connections": ("inventory", "max_closed_connections"),
     "workers": ("process", "workers"),
     "worker_class": ("process", "worker_class"),
     "runtime": ("process", "runtime"),
