@@ -132,11 +132,12 @@ jobs:
 
   validate-wt-peer-probes:
     name: validate-wt-peer-probes-node${{ matrix.node-version }}
-    # Browser probe lanes install OS packages and use the hosted Ubuntu image.
+    needs: runner-policy
+    if: ${{ !cancelled() }}
     runs-on: >-
-      ${{ github.repository == 'tigrbl/tigrcorn' && github.event_name == 'push'
-          && github.ref == 'refs/heads/master' && matrix.node-version == '24'
-          && fromJSON('{"group":"tigrcorn-trusted","labels":"sad-lewin"}') || 'ubuntu-24.04' }}
+      ${{ github.repository == 'tigrbl/tigrcorn' &&
+          ((github.event_name == 'push' && github.ref == 'refs/heads/master') || needs.runner-policy.outputs.trusted == 'true') &&
+          fromJSON('{"group":"tigrcorn-trusted","labels":"sad-lewin"}') || 'ubuntu-24.04' }}
     permissions:
       contents: read
     strategy:
@@ -155,8 +156,8 @@ jobs:
       - name: Install WebTransport peer probe dependencies
         working-directory: packages/wt-peer-probes
         run: npm ci --workspaces=false
-      - name: Install Playwright browsers
-        if: ${{ matrix.node-version != '24' }}
+      - name: Install Playwright browsers on the hosted worker
+        if: ${{ runner.environment == 'github-hosted' && matrix.node-version != '24' }}
         working-directory: packages/wt-peer-probes
         run: timeout 90m npx playwright install --with-deps chromium firefox webkit
       - name: Build WebTransport peer probe package
@@ -165,10 +166,16 @@ jobs:
       - name: Test WebTransport peer probe package
         working-directory: packages/wt-peer-probes
         run: npm test --workspaces=false
-      - name: Validate browser WebTransport peer API probes
-        if: ${{ matrix.node-version != '24' }}
+      - name: Validate browser WebTransport peer API probes on the hosted worker
+        if: ${{ runner.environment == 'github-hosted' && matrix.node-version != '24' }}
         working-directory: packages/wt-peer-probes
         run: npm run test:peer-api -- --reporter=line
+      - name: Validate browser WebTransport peer API probes on Sad Lewin
+        if: ${{ runner.environment == 'self-hosted' && matrix.node-version != '24' }}
+        working-directory: packages/wt-peer-probes
+        run: >-
+          /opt/sad-lewin/toolchains/playwright-oci-1.59.1/ci-playwright
+          test tests/wt-peer-api-protocol.playwright.spec.ts --reporter=line
       - name: Upload WebTransport peer probe Playwright report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
