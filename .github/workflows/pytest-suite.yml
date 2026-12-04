@@ -23,7 +23,7 @@ jobs:
     runs-on: >-
       ${{ github.repository == 'tigrbl/tigrcorn' && github.ref == 'refs/heads/master'
           && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-          && fromJSON('{"group":"tigrbl-shortlived","labels":"sad-lewin"}') || 'ubuntu-24.04' }}
+          && fromJSON('{"group":"tigrcorn-trusted","labels":"sad-lewin"}') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false

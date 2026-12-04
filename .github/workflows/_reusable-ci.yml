@@ -9,7 +9,7 @@ jobs:
     # Pull requests and release refs use GitHub-hosted runners.
     runs-on: >-
       ${{ github.repository == 'tigrbl/tigrcorn' && github.event_name == 'push' && github.ref == 'refs/heads/master'
-          && fromJSON('{"group":"tigrbl-shortlived","labels":"sad-lewin"}')
+          && fromJSON('{"group":"tigrcorn-trusted","labels":"sad-lewin"}')
           || (matrix.python-version == '3.10' && 'ubuntu-22.04' || 'ubuntu-latest') }}
     permissions:
       contents: read
@@ -103,7 +103,7 @@ jobs:
     runs-on: >-
       ${{ github.repository == 'tigrbl/tigrcorn' && github.event_name == 'push'
           && github.ref == 'refs/heads/master' && matrix.node-version == '24'
-          && fromJSON('{"group":"tigrbl-shortlived","labels":"sad-lewin"}') || 'ubuntu-24.04' }}
+          && fromJSON('{"group":"tigrcorn-trusted","labels":"sad-lewin"}') || 'ubuntu-24.04' }}
     permissions:
       contents: read
     strategy:

@@ -22,7 +22,7 @@ jobs:
     name: Certification Environment and Release Checkpoints (${{ matrix.python-version }})
     runs-on: >-
       ${{ github.repository == 'tigrbl/tigrcorn' && github.event_name == 'push' && github.ref == 'refs/heads/master'
-          && fromJSON('{"group":"tigrbl-shortlived","labels":"sad-lewin"}')
+          && fromJSON('{"group":"tigrcorn-trusted","labels":"sad-lewin"}')
           || (matrix.python-version == '3.10' && 'ubuntu-22.04' || 'ubuntu-latest') }}
     permissions:
       contents: read
