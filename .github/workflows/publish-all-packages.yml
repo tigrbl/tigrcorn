@@ -62,6 +62,7 @@ on:
 permissions:
   contents: write
   id-token: write
+  pull-requests: read
 
 concurrency:
   group: publish-all-packages-${{ github.ref }}
