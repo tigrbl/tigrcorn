@@ -1,0 +1,1 @@
+{"claim_ids":["clm:tls13-hybrid-key-agreement.t0","clm:tls13-hybrid-key-agreement.t1"],"feature_id":"feat:tls13-hybrid-key-agreement","schema_version":"ssot.evidence.scaffold.v1","status":"planned","target_tier":"T1","test_ids":["tst:pytest.tls13-hybrid-key-agreement.t0.proof-graph","tst:pytest.tls13-hybrid-key-agreement.t1.proof-graph"]}
