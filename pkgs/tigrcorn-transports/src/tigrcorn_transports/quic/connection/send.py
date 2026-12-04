@@ -562,6 +562,7 @@ class QuicConnectionSendMixin:
         self._update_local_transport_parameters()
 
     def start_handshake(self) -> bytes:
+        """Return the first datagram. Send the rest from take_handshake_datagrams()."""
         self._refresh_tls_key_material()
         if self.handshake_driver is None:
             return self.build_initial()
