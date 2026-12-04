@@ -2,7 +2,7 @@
   "schema_version": 1,
   "target_name": "phase8_flag_covering_array",
   "status": "planned",
-  "public_flag_string_count": 162,
+  "public_flag_string_count": 164,
   "strategy": {
     "one_way": "Every concrete public flag appears at least once; enumerated flags appear once per declared value.",
     "pairwise": "Interacting families are closed with explicit hazard clusters instead of a full cartesian explosion.",
@@ -3971,6 +3971,26 @@
         {
           "flag": "--stream-open-burst-per-source",
           "value": 4
+        }
+      ],
+      "deployment_profiles": [
+        "http1_baseline",
+        "http2_tls",
+        "http3_quic"
+      ],
+      "claim_plane": "pure_operator",
+      "status": "planned"
+    },
+    {
+      "case_id": "flag-inventory-closed-retention",
+      "dimensions": [
+        {
+          "flag": "--inventory-max-closed-sessions",
+          "value": 0
+        },
+        {
+          "flag": "--inventory-max-closed-connections",
+          "value": 2
         }
       ],
       "deployment_profiles": [

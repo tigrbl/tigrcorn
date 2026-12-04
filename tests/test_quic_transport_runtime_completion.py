@@ -243,7 +243,8 @@ class QuicTransportRuntimeCompletionTests(unittest.TestCase):
                 enable_early_data=True,
             )
         )
-        server.receive_datagram(client.start_handshake(), addr=('127.0.0.1', 1111))
+        for datagram in (client.start_handshake(), *client.take_handshake_datagrams()):
+            server.receive_datagram(datagram, addr=('127.0.0.1', 1111))
         zero_rtt_events = server.receive_datagram(client.send_early_stream_data(0, b'early', fin=False), addr=('127.0.0.1', 1111))
         self.assertTrue(
             any(
@@ -311,7 +312,8 @@ class QuicTransportRuntimeCompletionTests(unittest.TestCase):
                 transport_parameters=TransportParameters(preferred_address=b'new-path'),
             )
         )
-        server.receive_datagram(client.start_handshake(), addr=('127.0.0.1', 2000))
+        for datagram in (client.start_handshake(), *client.take_handshake_datagrams()):
+            server.receive_datagram(datagram, addr=('127.0.0.1', 2000))
         client_events = []
         for datagram in server.take_handshake_datagrams():
             client_events.extend(client.receive_datagram(datagram, addr=('127.0.0.1', 2001)))

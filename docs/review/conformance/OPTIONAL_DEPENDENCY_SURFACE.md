@@ -7,6 +7,7 @@ This document records the declared installation paths for optional feature surfa
 | Extra | Installs | Public status in this checkpoint | Purpose |
 | --- | --- | --- | --- |
 | `tls-x509` | `cryptography` | supported | Enable package-owned TLS/X.509 validation, certificate handling, and OCSP/CRL helpers |
+| `tls-pqc` | `cryptography>=47` | supported | Offer RFC 10024 X25519MLKEM768 when the backend supports ML-KEM-768 |
 | `config-yaml` | `PyYAML` | supported | Enable `.yaml` / `.yml` config loading |
 | `compression` | `brotli` | supported | Enable Brotli content coding and `.br` static sidecars |
 | `runtime-uvloop` | `uvloop` | supported | Enable `--runtime uvloop` |

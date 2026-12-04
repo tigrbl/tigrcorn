@@ -1,0 +1,61 @@
+OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)
+=== group offer: X25519; signature offer: rsa_pss_rsae_sha256
+OpenSSL exit: 0
+  Packet Type: Handshake
+  Packet Type: Handshake
+  Packet Type: Handshake
+  Inner Content Type = Handshake (22)
+  Inner Content Type = Handshake (22)
+  Inner Content Type = Handshake (22)
+  Inner Content Type = Handshake (22)
+    Finished, Length=48
+  Inner Content Type = Handshake (22)
+    Finished, Length=48
+  Packet Type: Handshake
+subject=CN=present2many.showcase.tigrbl.dev
+issuer=C=US, O=Let's Encrypt, CN=YR1
+Peer signature type: rsa_pss_rsae_sha256
+Peer Temp Key: X25519, 253 bits
+ALPN protocol: h3
+    Protocol  : TLSv1.3
+    Verify return code: 0 (ok)
+    Reason: 
+subject=CN=present2many.showcase.tigrbl.dev
+issuer=C=US, O=Let's Encrypt, CN=YR1
+sha256 Fingerprint=92:3B:AF:75:2C:1E:1F:70:F7:22:73:78:A7:4C:45:CB:DD:E2:DC:66:FA:17:CA:12:68:D0:4E:44:93:44:EA:1A
+        Signature Algorithm: sha256WithRSAEncryption
+            Public Key Algorithm: rsaEncryption
+    Signature Algorithm: sha256WithRSAEncryption
+=== group offer: X25519MLKEM768; signature offer: rsa_pss_rsae_sha256
+OpenSSL exit: 1
+  Content Type = Handshake (22)
+    Reason: client does not support a mutually compatible key exchange group
+    Protocol  : TLSv1.3
+    Verify return code: 0 (ok)
+=== group offer: X25519MLKEM768:X25519; signature offer: rsa_pss_rsae_sha256
+OpenSSL exit: 0
+  Packet Type: Handshake
+  Packet Type: Handshake
+  Packet Type: Handshake
+  Inner Content Type = Handshake (22)
+  Inner Content Type = Handshake (22)
+  Inner Content Type = Handshake (22)
+  Inner Content Type = Handshake (22)
+    Finished, Length=48
+  Inner Content Type = Handshake (22)
+    Finished, Length=48
+  Packet Type: Handshake
+subject=CN=present2many.showcase.tigrbl.dev
+issuer=C=US, O=Let's Encrypt, CN=YR1
+Peer signature type: rsa_pss_rsae_sha256
+Peer Temp Key: X25519, 253 bits
+ALPN protocol: h3
+    Protocol  : TLSv1.3
+    Verify return code: 0 (ok)
+    Reason: 
+subject=CN=present2many.showcase.tigrbl.dev
+issuer=C=US, O=Let's Encrypt, CN=YR1
+sha256 Fingerprint=92:3B:AF:75:2C:1E:1F:70:F7:22:73:78:A7:4C:45:CB:DD:E2:DC:66:FA:17:CA:12:68:D0:4E:44:93:44:EA:1A
+        Signature Algorithm: sha256WithRSAEncryption
+            Public Key Algorithm: rsaEncryption
+    Signature Algorithm: sha256WithRSAEncryption

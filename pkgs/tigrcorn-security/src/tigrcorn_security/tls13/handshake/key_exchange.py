@@ -3,6 +3,25 @@ from __future__ import annotations
 from .imports import *
 from .alerts import *
 from .utils import *
+from .hybrid import _hybrid_client_secret, _hybrid_client_share, _hybrid_group_available
+
+
+def _enabled_key_share_groups() -> tuple[int, ...]:
+    if _hybrid_group_available():
+        return (GROUP_X25519MLKEM768, *SUPPORTED_GROUPS)
+    return SUPPORTED_GROUPS
+
+
+def _generate_client_key_share(group: int) -> tuple[object, bytes]:
+    if group == GROUP_X25519MLKEM768:
+        return _hybrid_client_share()
+    return _generate_key_share(group)
+
+
+def _derive_client_shared_secret(private_key: object, group: int, peer_key_exchange: bytes) -> bytes:
+    if group == GROUP_X25519MLKEM768:
+        return _hybrid_client_secret(private_key, peer_key_exchange)
+    return _derive_shared_secret(private_key, group, peer_key_exchange)
 
 def _generate_key_share(group: int) -> tuple[object, bytes]:
     if group == GROUP_X25519:
@@ -43,14 +62,10 @@ def _derive_shared_secret(private_key: object, group: int, peer_key_exchange: by
 
 
 
-def _preferred_supported_group(*, supported_groups: Sequence[int], key_shares: dict[int, bytes]) -> int | None:
-    for group in SUPPORTED_GROUPS:
-        if group in key_shares:
-            return group
-    for group in SUPPORTED_GROUPS:
-        if group in supported_groups:
-            return group
-    return None
+def _preferred_supported_group(
+    *, enabled_groups: Sequence[int], supported_groups: Sequence[int]
+) -> int | None:
+    return next((group for group in enabled_groups if group in supported_groups), None)
 
 
 def _select_cipher_suite(offered: Sequence[int], supported: Sequence[int]) -> int | None:

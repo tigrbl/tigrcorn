@@ -29,8 +29,9 @@ def test_handshake_driver_integrates_with_connection_crypto_frames():
     server = QuicConnection(is_client=False, secret=b'shared', local_cid=b'srv1srv1', remote_cid=b'cli1cli1')
     client.configure_handshake(QuicTlsHandshakeDriver(is_client=True, server_name='server.example', trusted_certificates=[cert_pem]))
     server.configure_handshake(QuicTlsHandshakeDriver(is_client=False, server_name='server.example', certificate_pem=cert_pem, private_key_pem=key_pem))
-    initial = client.start_handshake()
-    server_events = server.receive_datagram(initial)
+    server_events = []
+    for datagram in (client.start_handshake(), *client.take_handshake_datagrams()):
+        server_events.extend(server.receive_datagram(datagram))
     assert any(event.kind == 'crypto' for event in server_events)
     server_outbound = server.take_handshake_datagrams()
     assert server_outbound

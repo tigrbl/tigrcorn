@@ -1,0 +1,84 @@
+Using CPython 3.12.16 interpreter at: /usr/local/bin/python
+Resolved 9 packages in 568ms
+Downloading pydantic-core (2.2MiB)
+Downloading cryptography (4.7MiB)
+ Downloading pydantic-core
+ Downloading cryptography
+Prepared 9 packages in 402ms
+Installed 9 packages in 45ms
+ + annotated-types==0.8.0
+ + cffi==2.1.1
+ + cryptography==51.0.1
+ + pycparser==3.12
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + tigr-asgi-contract==0.3.2
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+TCP X25519MLKEM768
+Connecting to 127.0.0.1
+CONNECTION ESTABLISHED
+Protocol version: TLSv1.3
+Ciphersuite: TLS_AES_256_GCM_SHA384
+Peer certificate: CN=localhost
+Hash used: UNDEF
+Signature type: ed25519
+Verification: OK
+Verified peername: localhost
+Negotiated TLS1.3 group: X25519MLKEM768
+HTTP/1.1 200 OK
+etag: "1de9fedc3f3559ee8ed3c1bf2acbd9f2"
+accept-ranges: bytes
+content-length: 15
+date: Fri, 04 Dec 2026 07:46:18 GMT
+connection: close
+
+tigrcorn-hybridQUIC X25519MLKEM768
+CONNECTION ESTABLISHED
+Protocol version: QUICv1
+Verification: OK
+Verified peername: localhost
+        extension_type=key_share(51), length=1124
+            NamedGroup: X25519MLKEM768 (4588)
+TCP X25519
+Connecting to 127.0.0.1
+CONNECTION ESTABLISHED
+Protocol version: TLSv1.3
+Ciphersuite: TLS_AES_256_GCM_SHA384
+Peer certificate: CN=localhost
+Hash used: UNDEF
+Signature type: ed25519
+Verification: OK
+Verified peername: localhost
+Peer Temp Key: X25519, 253 bits
+HTTP/1.1 200 OK
+etag: "1de9fedc3f3559ee8ed3c1bf2acbd9f2"
+accept-ranges: bytes
+content-length: 15
+date: Fri, 04 Dec 2026 07:46:24 GMT
+connection: close
+
+tigrcorn-hybridQUIC X25519
+CONNECTION ESTABLISHED
+Protocol version: QUICv1
+Verification: OK
+Verified peername: localhost
+        extension_type=key_share(51), length=36
+            NamedGroup: ecdh_x25519 (29)
+2026-12-04 07:46:18,613 INFO tigrcorn listening on 127.0.0.1:18443
+2026-12-04 07:46:18,665 INFO tigrcorn UDP listener using bounded batch receive path batch_size=256
+2026-12-04 07:46:18,665 INFO tigrcorn listening on udp://127.0.0.1:19443
+2026-12-04 07:46:18,732 INFO tigrcorn 127.0.0.1:35056 "GET / HTTP/1.1" 200
+2026-12-04 07:46:18,755 INFO tigrcorn QUIC fresh Initial dequeued addr=127.0.0.1:33445 ingress_queue_ms=0.4
+2026-12-04 07:46:18,765 INFO tigrcorn QUIC fresh Initial response queued addr=127.0.0.1:33445 total_ms=10.6 datagrams=1
+2026-12-04 07:46:18,765 INFO tigrcorn QUIC fresh Initial dequeued addr=127.0.0.1:33445 ingress_queue_ms=10.9
+2026-12-04 07:46:18,767 INFO tigrcorn QUIC fresh Initial response queued addr=127.0.0.1:33445 total_ms=12.9 datagrams=3
+2026-12-04 07:46:18,768 INFO tigrcorn QUIC fresh Initial dequeued addr=127.0.0.1:33445 ingress_queue_ms=0.2
+2026-12-04 07:46:18,769 INFO tigrcorn QUIC fresh Initial response queued addr=127.0.0.1:33445 total_ms=1.4 datagrams=1
+2026-12-04 07:46:18,769 INFO tigrcorn QUIC fresh Initial dequeued addr=127.0.0.1:33445 ingress_queue_ms=0.2
+2026-12-04 07:46:18,771 INFO tigrcorn QUIC fresh Initial response queued addr=127.0.0.1:33445 total_ms=1.8 datagrams=5
+2026-12-04 07:46:24,777 INFO tigrcorn 127.0.0.1:46656 "GET / HTTP/1.1" 200
+2026-12-04 07:46:24,798 INFO tigrcorn QUIC fresh Initial dequeued addr=127.0.0.1:39628 ingress_queue_ms=0.3
+2026-12-04 07:46:24,806 INFO tigrcorn QUIC fresh Initial response queued addr=127.0.0.1:39628 total_ms=7.9 datagrams=2
+2026-12-04 07:46:24,807 INFO tigrcorn QUIC fresh Initial dequeued addr=127.0.0.1:39628 ingress_queue_ms=0.2
+2026-12-04 07:46:24,808 INFO tigrcorn QUIC fresh Initial response queued addr=127.0.0.1:39628 total_ms=1.5 datagrams=4
