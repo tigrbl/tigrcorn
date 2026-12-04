@@ -7,6 +7,7 @@ from .replay import *
 from .utils import *
 from .signatures import *
 from .key_exchange import *
+from .hybrid import _hybrid_server_share
 from .tickets import *
 from .certificates import *
 
@@ -62,12 +63,15 @@ class _QuicTlsServerHandshakeMixin:
             selected_group = self._hrr_requested_group
         else:
             selected_group = None
-            for group in SUPPORTED_GROUPS:
+            for group in self._enabled_key_share_groups:
                 if group in key_shares:
                     selected_group = group
                     break
             if selected_group is None:
-                requested_group = _preferred_supported_group(supported_groups=supported_groups, key_shares=key_shares)
+                requested_group = _preferred_supported_group(
+                    enabled_groups=self._enabled_key_share_groups,
+                    supported_groups=supported_groups,
+                )
                 if requested_group is None:
                     _raise_tls(AlertDescription.HANDSHAKE_FAILURE, 'client does not support a mutually compatible key exchange group')
                 hrr = ServerHello(
@@ -174,10 +178,18 @@ class _QuicTlsServerHandshakeMixin:
         self._transcript.append(self._last_client_hello_bytes)
 
         assert selected_group is not None
-        if self._local_key_share_group != selected_group:
+        if selected_group == GROUP_X25519MLKEM768:
             self._local_key_share_group = selected_group
-            self._local_key_share_private, self._local_key_share_public = _generate_key_share(selected_group)
-        self._shared_secret = _derive_shared_secret(self._local_key_share_private, selected_group, key_shares[selected_group])
+            self._local_key_share_public, self._shared_secret = _hybrid_server_share(
+                key_shares[selected_group],
+            )
+        else:
+            if self._local_key_share_group != selected_group:
+                self._local_key_share_group = selected_group
+                self._local_key_share_private, self._local_key_share_public = _generate_key_share(selected_group)
+            self._shared_secret = _derive_shared_secret(
+                self._local_key_share_private, selected_group, key_shares[selected_group],
+            )
 
         server_hello_extensions: list[TlsExtension] = [
             TlsExtension(ExtensionType.SUPPORTED_VERSIONS, 0x0304),

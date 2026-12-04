@@ -214,6 +214,7 @@ python -m pip install -e ".[certification,dev]"
 | Extra | Status | Use it for |
 |---|---|---|
 | `tls-x509` | supported | package-owned TLS/X.509 validation, certificate handling, and revocation helpers |
+| `tls-pqc` | supported | RFC 10024 hybrid TLS key establishment with a compatible ML-KEM backend |
 | `config-yaml` | supported | `.yaml` / `.yml` config loading |
 | `compression` | supported | Brotli content coding and `.br` sidecars |
 | `runtime-uvloop` | supported | `--runtime uvloop` on supported platforms |
@@ -242,6 +243,8 @@ python -m pip install -e ".[full-featured]"
 ```
 
 The authoritative optional dependency reference is [optional dependency surface](https://github.com/tigrbl/tigrcorn/blob/master/docs/review/conformance/OPTIONAL_DEPENDENCY_SURFACE.md). TLS/X.509 operations rely on the optional `tigrcorn[tls-x509]` extra.
+
+Native TLS 1.3 over TCP and QUIC supports the RFC 10024 X25519MLKEM768 group when Cryptography 47 or newer provides ML-KEM-768. Install `tigrcorn[tls-pqc]` to require a Cryptography version with that API. Classical X25519 and P-256 remain available for peers that require them.
 
 ## Protocol and feature map
 

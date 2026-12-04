@@ -24,10 +24,15 @@ class _QuicTlsClientHandshakeMixin:
             if message.cipher_suite not in self._last_client_hello.cipher_suites:
                 _raise_tls(AlertDescription.ILLEGAL_PARAMETER, 'HelloRetryRequest selected an unexpected cipher suite')
             requested_group = offered.get(ExtensionType.KEY_SHARE)
-            if not isinstance(requested_group, int) or requested_group not in SUPPORTED_GROUPS:
+            if not isinstance(requested_group, int) or requested_group not in self._enabled_key_share_groups:
                 _raise_tls(AlertDescription.ILLEGAL_PARAMETER, 'HelloRetryRequest requested an unsupported key share group')
             if message.legacy_session_id_echo != self._last_client_hello.legacy_session_id:
                 _raise_tls(AlertDescription.ILLEGAL_PARAMETER, 'HelloRetryRequest echoed the wrong session id')
+            if requested_group == self._local_key_share_group or (
+                requested_group == GROUP_X25519 and self._classical_fallback is not None
+            ):
+                _raise_tls(AlertDescription.ILLEGAL_PARAMETER, 'HelloRetryRequest requested an already offered share')
+            self._classical_fallback = None
             self._cookie = offered.get(ExtensionType.COOKIE) if isinstance(offered.get(ExtensionType.COOKIE), bytes) else None
             self._received_hrr = True
             self.early_data_requested = False
@@ -37,7 +42,7 @@ class _QuicTlsClientHandshakeMixin:
             self._hello_retry_request_bytes = encoded_hrr
             self._transcript.append(encoded_hrr)
             self._local_key_share_group = requested_group
-            self._local_key_share_private, self._local_key_share_public = _generate_key_share(self._local_key_share_group)
+            self._local_key_share_private, self._local_key_share_public = _generate_client_key_share(self._local_key_share_group)
             hello, encoded = self._build_client_hello()
             self._last_client_hello = hello
             self._last_client_hello_bytes = encoded
@@ -66,8 +71,14 @@ class _QuicTlsClientHandshakeMixin:
             _raise_tls(AlertDescription.ILLEGAL_PARAMETER, 'server did not supply a valid key share')
         selected_group = int(key_share[0])
         if selected_group != self._local_key_share_group:
-            _raise_tls(AlertDescription.ILLEGAL_PARAMETER, 'server selected an unexpected key share group')
-        self._shared_secret = _derive_shared_secret(self._local_key_share_private, selected_group, bytes(key_share[1]))
+            if self._classical_fallback is None or selected_group != GROUP_X25519:
+                _raise_tls(AlertDescription.ILLEGAL_PARAMETER, 'server selected an unexpected key share group')
+            self._local_key_share_group = selected_group
+            self._local_key_share_private, self._local_key_share_public = self._classical_fallback
+        self._classical_fallback = None
+        self._shared_secret = _derive_client_shared_secret(
+            self._local_key_share_private, selected_group, bytes(key_share[1]),
+        )
         encoded = message.encode()
         self._transcript.append(encoded)
         client_hs, server_hs = self._derive_handshake_secrets()

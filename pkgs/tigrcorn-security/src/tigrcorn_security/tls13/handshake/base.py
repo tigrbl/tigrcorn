@@ -101,8 +101,15 @@ class _QuicTlsHandshakeBase:
         self._key_schedule = Tls13KeySchedule(hash_name=self._cipher_parameters.hash_name)
         self._transcript = HandshakeTranscript(hash_name=self._cipher_parameters.hash_name)
         self._receive_buffer = bytearray()
-        self._local_key_share_group = GROUP_X25519
-        self._local_key_share_private, self._local_key_share_public = _generate_key_share(self._local_key_share_group)
+        self._enabled_key_share_groups = _enabled_key_share_groups()
+        self._local_key_share_group = self._enabled_key_share_groups[0] if is_client else GROUP_X25519
+        self._local_key_share_private, self._local_key_share_public = _generate_client_key_share(
+            self._local_key_share_group,
+        )
+        self._classical_fallback = (
+            _generate_key_share(GROUP_X25519)
+            if self._local_key_share_group == GROUP_X25519MLKEM768 else None
+        )
         self._last_client_hello: ClientHello | None = None
         self._last_client_hello_bytes: bytes | None = None
         self._hello_retry_request_bytes: bytes | None = None
@@ -193,14 +200,17 @@ class _QuicTlsHandshakeBase:
         return tuple(CertificateEntry(cert_data=certificate_der) for certificate_der in self._certificate_chain_der)
 
     def _build_client_hello(self) -> tuple[ClientHello, bytes]:
+        key_shares = ((self._local_key_share_group, self._local_key_share_public),)
+        if self._local_key_share_group == GROUP_X25519MLKEM768 and self._classical_fallback:
+            key_shares += ((GROUP_X25519, self._classical_fallback[1]),)
         base_extensions: list[TlsExtension] = [
             TlsExtension(ExtensionType.SERVER_NAME, self.server_name),
             TlsExtension(ExtensionType.SUPPORTED_VERSIONS, (0x0304,)),
-            TlsExtension(ExtensionType.SUPPORTED_GROUPS, SUPPORTED_GROUPS),
+            TlsExtension(ExtensionType.SUPPORTED_GROUPS, self._enabled_key_share_groups),
             TlsExtension(ExtensionType.SIGNATURE_ALGORITHMS, SUPPORTED_SIGNATURE_SCHEMES),
             TlsExtension(ExtensionType.SIGNATURE_ALGORITHMS_CERT, SUPPORTED_CERTIFICATE_SIGNATURE_SCHEMES),
             TlsExtension(ExtensionType.ALPN, self.alpns),
-            TlsExtension(ExtensionType.KEY_SHARE, ((self._local_key_share_group, self._local_key_share_public),)),
+            TlsExtension(ExtensionType.KEY_SHARE, key_shares),
         ]
         if self.transport_mode == 'quic':
             base_extensions.append(TlsExtension(ExtensionType.QUIC_TRANSPORT_PARAMETERS, self.transport_parameters))
