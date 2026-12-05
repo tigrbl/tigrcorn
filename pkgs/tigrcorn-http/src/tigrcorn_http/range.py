@@ -7,7 +7,7 @@ from pathlib import Path
 from tigrcorn_asgi.send import FileBodySegment, MemoryBodySegment
 from tigrcorn_http.conditional import parse_http_date
 from tigrcorn_http.etag import parse_entity_tag, strong_compare
-from tigrcorn_protocols.http1.serializer import response_allows_body
+from tigrcorn_core.http1_serializer import response_allows_body
 from tigrcorn_core.utils.headers import append_if_missing, get_header, replace_header
 
 

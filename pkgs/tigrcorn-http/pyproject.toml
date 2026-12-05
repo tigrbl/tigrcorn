@@ -28,7 +28,11 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
 ]
-dependencies = ["tigrcorn-core==0.3.20"]
+dependencies = [
+  "tigrcorn-core==0.3.20",
+  "tigrcorn-config==0.3.20",
+  "tigrcorn-asgi==0.3.20",
+]
 
 [project.optional-dependencies]
 compression = ["brotli>=1.1.0"]

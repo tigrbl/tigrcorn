@@ -9,7 +9,7 @@ from tigrcorn_core.utils.headers import get_header
 from tigrcorn_http.conditional import apply_conditional_request
 from tigrcorn_http.etag import format_etag, parse_entity_tag, strong_compare, weak_compare
 from tigrcorn_http.range import ByteRange, apply_byte_ranges, parse_range_header
-from tigrcorn_protocols.content_coding import apply_http_content_coding
+from tigrcorn_core.content_coding import apply_http_content_coding
 
 
 class HttpCertificationError(ValueError):

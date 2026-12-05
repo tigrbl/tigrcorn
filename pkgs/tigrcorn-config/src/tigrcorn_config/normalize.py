@@ -9,8 +9,8 @@ from tigrcorn_core.constants import (
     SUPPORTED_WORKER_CLASS_ALIASES,
 )
 from tigrcorn_core.errors import ConfigError
-from tigrcorn_security.alpn import normalize_alpn_list
-from tigrcorn_security.tls_cipher_policy import parse_tls13_cipher_allowlist
+from tigrcorn_core.alpn import normalize_alpn_list
+from tigrcorn_core.tls_cipher_policy import parse_tls13_cipher_allowlist
 from tigrcorn_core.utils.headers import normalize_header_entries
 
 

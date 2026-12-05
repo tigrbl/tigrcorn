@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from tigrcorn_asgi.events.http import http_disconnect, http_request, http_request_trailers
 from tigrcorn_asgi.events.lifespan import lifespan_shutdown, lifespan_startup
 from tigrcorn_core.errors import ProtocolError, RequestBodyTooLarge
-from tigrcorn_protocols.http1.parser import _validate_header_name, _validate_header_value
+from tigrcorn_core.http_header_validation import _validate_header_name, _validate_header_value
 from tigrcorn_core.types import Message, StreamReaderLike
 
 

@@ -6,7 +6,6 @@ import logging
 import random
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -14,6 +13,10 @@ from dataclasses import asdict, dataclass
 from typing import Any, Iterator
 from uuid import uuid4
 
+from tigrcorn_config.export_endpoints import (
+    parse_otel_endpoint as parse_otel_endpoint,
+    validate_otel_endpoint as validate_otel_endpoint,
+)
 from tigrcorn_observability.metrics import Metrics, OTEL_EXPORT_SCHEMA_VERSION, otel_metric_payload
 
 _current_trace_id: ContextVar[str | None] = ContextVar('tigrcorn_trace_id', default=None)
@@ -48,15 +51,6 @@ def span(name: str, *, attrs: dict[str, Any] | None = None, sample_rate: float =
             sink(record)
         _current_span_id.reset(token_span)
         _current_trace_id.reset(token_trace)
-
-
-def parse_otel_endpoint(endpoint: str) -> str:
-    parsed = urllib.parse.urlparse(str(endpoint).strip())
-    if parsed.scheme not in {'http', 'https'}:
-        raise ValueError('otel_endpoint must use http:// or https://')
-    if not parsed.netloc:
-        raise ValueError('otel_endpoint must include a network location')
-    return urllib.parse.urlunparse(parsed)
 
 
 class OtelExporter:
@@ -173,8 +167,3 @@ class OtelExporter:
             except asyncio.CancelledError:
                 pass
             self._task = None
-
-
-def validate_otel_endpoint(endpoint: str | None) -> None:
-    if endpoint:
-        parse_otel_endpoint(endpoint)
