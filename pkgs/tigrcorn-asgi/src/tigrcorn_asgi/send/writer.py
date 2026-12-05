@@ -4,8 +4,8 @@ import asyncio
 
 from tigrcorn_asgi.errors import ASGIProtocolError
 from tigrcorn_core.utils.headers import get_header
-from tigrcorn_protocols.content_coding import apply_http_content_coding
-from tigrcorn_protocols.http1.serializer import (
+from tigrcorn_core.content_coding import apply_http_content_coding
+from tigrcorn_core.http1_serializer import (
     finalize_chunked_body,
     response_allows_body,
     serialize_http11_response_chunk,

@@ -5,12 +5,12 @@ from pathlib import Path
 from tigrcorn_config.model import InventoryConfig, ServerConfig
 from tigrcorn_config.normalize import normalize_config
 from tigrcorn_core.constants import SUPPORTED_RUNTIMES, SUPPORTED_WORKER_CLASS_ALIASES
-from tigrcorn_protocols.connect import validate_connect_allow_entry
-from tigrcorn_observability.metrics import parse_statsd_host
-from tigrcorn_observability.tracing import validate_otel_endpoint
+from tigrcorn_config.connect_allowlist import validate_connect_allow_entry
+from tigrcorn_config.export_endpoints import parse_statsd_host, validate_otel_endpoint
+from tigrcorn_config.logging_contract import validate_logging_contract
 from tigrcorn_core.errors import ConfigError
 from tigrcorn_config.profiles import list_blessed_profiles
-from tigrcorn_protocols.webtransport.profiles import profile_registry
+from tigrcorn_config.webtransport_profiles import profile_registry
 
 _ALLOWED_PROTOCOLS = {"http1", "http2", "http3", "quic", "websocket", "webtransport", "rawframed", "custom"}
 _ALLOWED_WORKER_CLASSES = {"local", "process", *SUPPORTED_WORKER_CLASS_ALIASES}
@@ -23,7 +23,6 @@ def _require_positive(name: str, value: int | float | None) -> None:
 
 
 def validate_config(config: ServerConfig) -> None:
-    from tigrcorn_observability.logging import validate_logging_contract
     config.admission.validate()
     if not isinstance(config.inventory, InventoryConfig):
         raise ConfigError("inventory must be a table of retention limits")

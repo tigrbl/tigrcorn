@@ -6,7 +6,7 @@ Tigrcorn is moving from one implementation-heavy distribution toward a monorepo 
 
 Dependency direction is strict:
 
-`core -> config/http/asgi -> contract/transports/security -> protocols/static/observability -> runtime -> compat -> certification -> tigrcorn umbrella`
+`core -> config/asgi -> http/contract/transports/security -> protocols/static/observability -> runtime -> compat -> certification -> tigrcorn umbrella`
 
 Lower layers must not import higher layers. Leaf packages such as `tigrcorn-compat` and `tigrcorn-certification` must never become dependencies of runtime, protocol, transport, security, ASGI, config, or core packages.
 

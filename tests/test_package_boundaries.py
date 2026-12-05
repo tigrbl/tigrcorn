@@ -202,7 +202,7 @@ def test_split_packages_own_executable_modules_and_root_imports_are_shims() -> N
         (root_flow_keepalive.KeepAlivePolicy, package_flow_keepalive.KeepAlivePolicy, "tigrcorn_protocols"),
         (root_http_etag.generate_entity_tag, package_http_etag.generate_entity_tag, "tigrcorn_http"),
         (root_observability_metrics.Metrics, package_observability_metrics.Metrics, "tigrcorn_observability"),
-        (root_http1_parser.ParsedRequestHead, package_http1_parser.ParsedRequestHead, "tigrcorn_protocols"),
+        (root_http1_parser.ParsedRequestHead, package_http1_parser.ParsedRequestHead, "tigrcorn_core"),
         (root_scheduler_runtime.ProductionScheduler, package_scheduler_runtime.ProductionScheduler, "tigrcorn_protocols"),
         (root_tls.ServerTLSContext, package_tls.ServerTLSContext, "tigrcorn_security"),
         (root_sessions_manager.SessionManager, package_sessions_manager.SessionManager, "tigrcorn_protocols"),

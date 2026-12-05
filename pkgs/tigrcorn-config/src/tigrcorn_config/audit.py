@@ -5,6 +5,7 @@ import dataclasses
 import re
 from typing import Any
 
+from .cli_parser import build_parser
 from .defaults import default_config
 from .load import build_config, config_to_dict
 from .model import ServerConfig
@@ -85,8 +86,6 @@ def _diff(before: Any, after: Any) -> Any:
 
 
 def parser_public_defaults() -> list[dict[str, Any]]:
-    from tigrcorn_runtime.cli import build_parser
-
     parser = build_parser()
     rows: list[dict[str, Any]] = []
     for action in parser._actions:

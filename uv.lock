@@ -1495,6 +1495,8 @@ name = "tigrcorn-http"
 version = "0.3.20"
 source = { editable = "pkgs/tigrcorn-http" }
 dependencies = [
+    { name = "tigrcorn-asgi" },
+    { name = "tigrcorn-config" },
     { name = "tigrcorn-core" },
 ]
 
@@ -1512,6 +1514,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "brotli", marker = "extra == 'compression'", specifier = ">=1.1.0" },
+    { name = "tigrcorn-asgi", editable = "pkgs/tigrcorn-asgi" },
+    { name = "tigrcorn-config", editable = "pkgs/tigrcorn-config" },
     { name = "tigrcorn-core", editable = "pkgs/tigrcorn-core" },
 ]
 provides-extras = ["compression"]

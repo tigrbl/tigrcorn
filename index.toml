@@ -85,10 +85,10 @@ id = "tigrcorn-http"
 name = "tigrcorn-http"
 path = "pkgs/tigrcorn-http"
 ecosystem = "pypi"
-layer = "building-blocks"
+layer = "infrastructure"
 order = 0
 order_reason = "no same-layer dependencies"
-dependencies = ["tigrcorn-core"]
+dependencies = ["tigrcorn-asgi", "tigrcorn-config", "tigrcorn-core"]
 
 [[packages]]
 id = "tigrcorn-quic-cc-reno"

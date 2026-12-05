@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from tigrcorn_observability.metrics import OTEL_EXPORT_SCHEMA_VERSION, STATSD_EXPORT_MODES, STATSD_EXPORT_SCHEMA_VERSION
+from tigrcorn_config.export_endpoints import OTEL_EXPORT_SCHEMA_VERSION, STATSD_EXPORT_MODES, STATSD_EXPORT_SCHEMA_VERSION
 
 QLOG_EXPERIMENTAL_SCHEMA_VERSION = 'tigrcorn.qlog.experimental.v1'
 

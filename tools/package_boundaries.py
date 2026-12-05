@@ -44,9 +44,9 @@ PACKAGE_BOUNDARIES: tuple[PackageBoundary, ...] = (
     PackageBoundary(
         distribution="tigrcorn-http",
         import_name="tigrcorn_http",
-        layer=1,
+        layer=2,
         owns=("structured fields", "range requests", "entity validators", "alt-svc", "early hints"),
-        depends_on=("tigrcorn-core",),
+        depends_on=("tigrcorn-core", "tigrcorn-config", "tigrcorn-asgi"),
         optional_dependencies=("brotli",),
     ),
     PackageBoundary(

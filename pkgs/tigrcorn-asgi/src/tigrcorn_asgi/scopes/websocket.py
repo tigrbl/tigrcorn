@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from tigrcorn_core.constants import ASGI_VERSION, WEBSOCKET_SPEC_VERSION
-from tigrcorn_protocols.http1.parser import ParsedRequest
+from tigrcorn_core.http_request import ParsedRequest
 from tigrcorn_core.types import Scope
 from tigrcorn_core.utils.headers import get_header
 from tigrcorn_core.utils.proxy import resolve_proxy_view, strip_root_path
