@@ -1,0 +1,201 @@
+schema_version = "1.1.0"
+
+[[layers]]
+id = "primitives"
+order = 0
+same_layer_dependencies = "forbidden"
+
+[[layers]]
+id = "building-blocks"
+order = 1
+same_layer_dependencies = "forbidden"
+
+[[layers]]
+id = "infrastructure"
+order = 2
+same_layer_dependencies = "forbidden"
+
+[[layers]]
+id = "protocol-and-delivery"
+order = 3
+same_layer_dependencies = "forbidden"
+
+[[layers]]
+id = "runtime"
+order = 4
+same_layer_dependencies = "forbidden"
+
+[[layers]]
+id = "interoperability"
+order = 5
+same_layer_dependencies = "forbidden"
+
+[[layers]]
+id = "certification"
+order = 6
+same_layer_dependencies = "forbidden"
+
+[[layers]]
+id = "facade"
+order = 7
+same_layer_dependencies = "forbidden"
+
+[[packages]]
+id = "tigrcorn-core"
+name = "tigrcorn-core"
+path = "pkgs/tigrcorn-core"
+ecosystem = "pypi"
+layer = "primitives"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = []
+
+[[packages]]
+id = "tigrcorn-quic-cc"
+name = "tigrcorn-quic-cc"
+path = "pkgs/tigrcorn-quic-cc"
+ecosystem = "pypi"
+layer = "primitives"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = []
+
+[[packages]]
+id = "tigrcorn-asgi"
+name = "tigrcorn-asgi"
+path = "pkgs/tigrcorn-asgi"
+ecosystem = "pypi"
+layer = "building-blocks"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-core"]
+
+[[packages]]
+id = "tigrcorn-config"
+name = "tigrcorn-config"
+path = "pkgs/tigrcorn-config"
+ecosystem = "pypi"
+layer = "building-blocks"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-core"]
+
+[[packages]]
+id = "tigrcorn-http"
+name = "tigrcorn-http"
+path = "pkgs/tigrcorn-http"
+ecosystem = "pypi"
+layer = "building-blocks"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-core"]
+
+[[packages]]
+id = "tigrcorn-quic-cc-reno"
+name = "tigrcorn-quic-cc-reno"
+path = "pkgs/tigrcorn-quic-cc-reno"
+ecosystem = "pypi"
+layer = "building-blocks"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-quic-cc"]
+
+[[packages]]
+id = "tigrcorn-contract"
+name = "tigrcorn-contract"
+path = "pkgs/tigrcorn-contract"
+ecosystem = "pypi"
+layer = "infrastructure"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-asgi", "tigrcorn-core"]
+
+[[packages]]
+id = "tigrcorn-security"
+name = "tigrcorn-security"
+path = "pkgs/tigrcorn-security"
+ecosystem = "pypi"
+layer = "infrastructure"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-config", "tigrcorn-core"]
+
+[[packages]]
+id = "tigrcorn-transports"
+name = "tigrcorn-transports"
+path = "pkgs/tigrcorn-transports"
+ecosystem = "pypi"
+layer = "infrastructure"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-config", "tigrcorn-core", "tigrcorn-quic-cc", "tigrcorn-quic-cc-reno"]
+
+[[packages]]
+id = "tigrcorn-observability"
+name = "tigrcorn-observability"
+path = "pkgs/tigrcorn-observability"
+ecosystem = "pypi"
+layer = "protocol-and-delivery"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-config", "tigrcorn-core"]
+
+[[packages]]
+id = "tigrcorn-protocols"
+name = "tigrcorn-protocols"
+path = "pkgs/tigrcorn-protocols"
+ecosystem = "pypi"
+layer = "protocol-and-delivery"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-asgi", "tigrcorn-config", "tigrcorn-core", "tigrcorn-http", "tigrcorn-transports"]
+
+[[packages]]
+id = "tigrcorn-static"
+name = "tigrcorn-static"
+path = "pkgs/tigrcorn-static"
+ecosystem = "pypi"
+layer = "protocol-and-delivery"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-asgi", "tigrcorn-core", "tigrcorn-http"]
+
+[[packages]]
+id = "tigrcorn-runtime"
+name = "tigrcorn-runtime"
+path = "pkgs/tigrcorn-runtime"
+ecosystem = "pypi"
+layer = "runtime"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-asgi", "tigrcorn-config", "tigrcorn-core", "tigrcorn-protocols", "tigrcorn-quic-cc", "tigrcorn-quic-cc-reno", "tigrcorn-security", "tigrcorn-transports"]
+
+[[packages]]
+id = "tigrcorn-compat"
+name = "tigrcorn-compat"
+path = "pkgs/tigrcorn-compat"
+ecosystem = "pypi"
+layer = "interoperability"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-asgi", "tigrcorn-core", "tigrcorn-runtime"]
+
+[[packages]]
+id = "tigrcorn-certification"
+name = "tigrcorn-certification"
+path = "pkgs/tigrcorn-certification"
+ecosystem = "pypi"
+layer = "certification"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-compat", "tigrcorn-runtime", "tigrcorn-static"]
+
+[[packages]]
+id = "tigrcorn"
+name = "tigrcorn"
+path = "."
+ecosystem = "pypi"
+layer = "facade"
+order = 0
+order_reason = "no same-layer dependencies"
+dependencies = ["tigrcorn-asgi", "tigrcorn-certification", "tigrcorn-compat", "tigrcorn-config", "tigrcorn-contract", "tigrcorn-core", "tigrcorn-http", "tigrcorn-observability", "tigrcorn-protocols", "tigrcorn-quic-cc", "tigrcorn-quic-cc-reno", "tigrcorn-runtime", "tigrcorn-security", "tigrcorn-static", "tigrcorn-transports"]

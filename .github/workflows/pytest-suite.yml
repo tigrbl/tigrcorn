@@ -10,10 +10,13 @@ on:
       - 'scripts/ci/**'
       - 'pyproject.toml'
       - 'uv.lock'
+      - 'index.toml'
+      - 'tools/package_boundaries.py'
       - '.github/workflows/pytest-suite.yml'
   pull_request:
     paths: *test_paths
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -33,17 +36,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         if: runner.environment == 'github-hosted'
-        with:
-          python-version: '${{ matrix.python-version }}'
-      - name: Set up isolated Python on sad-lewin
-        if: runner.environment == 'self-hosted'
-        run: bash ./scripts/ci/setup-uv-python.sh '${{ matrix.python-version }}'
-      - name: Install workspace packages
-        run: bash scripts/ci/install-workspace.sh
       - name: Run the pytest mirror
-        run: make test-pytest PYTEST_ARGS=--junitxml=pytest-results.xml
+        run: uv run --locked --python '${{ matrix.python-version }}' --extra certification make test-pytest PYTEST_ARGS=--junitxml=pytest-results.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
