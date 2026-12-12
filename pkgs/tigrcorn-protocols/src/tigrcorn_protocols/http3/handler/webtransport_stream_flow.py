@@ -33,7 +33,12 @@ class HTTP3WebTransportStreamFlowMixin:
             )
             session.webtransport_streams.add(stream_id)
             session.webtransport_stream_owners[stream_id] = owner_stream_id
-            self._webtransport_register_stream(webtransport, stream_id)
+            try:
+                self._webtransport_register_stream(webtransport, stream_id)
+            except Exception:
+                session.webtransport_streams.discard(stream_id)
+                session.webtransport_stream_owners.pop(stream_id, None)
+                raise
             return stream_id
 
 

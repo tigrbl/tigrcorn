@@ -89,6 +89,8 @@ class _HTTP3WebTransportSession:
         )
         self.task: asyncio.Task[None] | None = None
         self.accepted = False
+        self.offered_protocols: tuple[str, ...] = ()
+        self.selected_protocol: str | None = None
         self.closed = False
         self.connect_stream_ended = False
         self.server_stream_ids: dict[str, int] = {}
@@ -140,6 +142,9 @@ class _HTTP3WebTransportSession:
                     "h3_session_id": getattr(self.session, "runtime_id", ""),
                 },
                 "webtransport": {
+                    "supports_server_uni_open": True,
+                    "offered_protocols": list(self.offered_protocols),
+                    "selected_protocol": self.selected_protocol,
                     "supports_bidi_streams": True,
                     "supports_uni_streams": True,
                     "supports_datagrams": True,

@@ -64,6 +64,9 @@ async def _send_message(owner: Any, message: dict[str, Any]) -> None:
             raise RuntimeError("webtransport.accept sent more than once")
         owner.accepted = True
         return
+    if typ == "webtransport.stream.open":
+        await _open_stream(owner, message)
+        return
     if typ == "webtransport.stream.send":
         await _send_stream(owner, message)
         return
@@ -107,6 +110,11 @@ async def _send_stream(owner: Any, message: dict[str, Any]) -> None:
         raise RuntimeError(
             "webtransport.stream.send requires bidi or server_to_client stream_direction"
         )
+    if "more" not in message or not isinstance(message["more"], bool):
+        raise RuntimeError(
+            "webtransport.stream.send requires explicit boolean more continuation"
+        )
+    more = message["more"]
     logical_id = str(message.get("stream_id", owner.stream_id))
     if direction == "server_to_client":
         target_id = owner.server_stream_ids.get(logical_id)
@@ -119,11 +127,6 @@ async def _send_stream(owner: Any, message: dict[str, Any]) -> None:
             owner.server_stream_ids[logical_id] = target_id
     else:
         target_id = int(logical_id)
-    if "more" not in message or not isinstance(message["more"], bool):
-        raise RuntimeError(
-            "webtransport.stream.send requires explicit boolean more continuation"
-        )
-    more = message["more"]
     await owner.handler._send_webtransport_stream_data(
         owner.session,
         target_id,
@@ -164,3 +167,34 @@ async def _close_stream(owner: Any, message: dict[str, Any]) -> None:
 
 
 __all__ = ["send_message"]
+
+async def _open_stream(owner: Any, message: dict[str, Any]) -> None:
+    """Reserve a local unidirectional stream ID. First data makes it visible to the peer."""
+    if not owner.accepted or owner.closed:
+        raise RuntimeError("stream open requires an active WebTransport session")
+    request_id = message.get("request_id")
+    logical_id = message.get("stream_id")
+    if not all(isinstance(key, str) and key for key in (request_id, logical_id)):
+        raise RuntimeError("stream open requires request_id and logical stream_id")
+    event = {
+        "type": "webtransport.stream.open_failed",
+        "session_id": owner.session_id,
+        "stream_id": logical_id,
+        "request_id": request_id,
+        "stream_direction": message.get("stream_direction"),
+    }
+    if message.get("stream_direction") != "server_to_client":
+        event["error"] = "unsupported_direction"
+    elif logical_id in owner.server_stream_ids:
+        event["error"] = "already_open"
+    else:
+        try:
+            physical = await owner.handler._open_webtransport_server_stream(
+                owner.session, owner.stream_id, endpoint=owner.endpoint
+            )
+        except Exception:
+            event["error"] = "allocation_failed"
+        else:
+            owner.server_stream_ids[logical_id] = physical
+            event.update(type="webtransport.stream.opened", physical_stream_id=physical)
+    await owner.receive.put(event)

@@ -88,6 +88,7 @@ def test_correlated_stream_send_reports_failure_before_reraising() -> None:
                     "stream_direction": "server_to_client",
                     "data": b"event",
                     "emit_id": "emit-2",
+                    "more": True,
                 }
             )
         except OSError:
@@ -101,5 +102,26 @@ def test_correlated_stream_send_reports_failure_before_reraising() -> None:
         assert event["level"] == "failed_during_emit"
         assert event["status"] == "failed"
         assert event["retryable"] is True
+
+    asyncio.run(exercise())
+
+def test_explicit_uni_open_correlates_before_first_write():
+    async def exercise():
+        transport, sent = _transport()
+        await transport._send({"type": "webtransport.accept"})
+        request = dict(type="webtransport.stream.open", request_id="1",
+                       stream_id="artifact", stream_direction="server_to_client")
+        await transport._send(request)
+        opened = await transport.receive()
+        assert opened["type"] == "webtransport.stream.opened"
+        assert opened["request_id"] == "1"
+        assert transport.server_stream_ids["artifact"] == opened["physical_stream_id"]
+        assert not sent
+        await transport._send(dict(request, request_id="2"))
+        assert (await transport.receive())["error"] == "already_open"
+        await transport._send(dict(request, request_id="3", stream_direction="bidi"))
+        assert (await transport.receive())["error"] == "unsupported_direction"
+        await transport._send(dict(request, type="webtransport.stream.send", data=b"ok", more=False))
+        assert len(sent) == 1 and "artifact" not in transport.server_stream_ids
 
     asyncio.run(exercise())

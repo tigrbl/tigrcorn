@@ -66,9 +66,29 @@ def test_webtransport_h3_wt_available_protocols_request() -> None:
 
 def test_webtransport_h3_wt_protocol_response_selection() -> None:
     assert select_wt_protocol(("chat", "binary"), "binary") == "binary"
-    assert encode_protocol_headers(("chat",), "chat")["WT-Protocol"] == "chat"
+    assert encode_protocol_headers(("chat",), "chat")["WT-Protocol"] == '"chat"'
 
 
 def test_webtransport_h3_wt_protocol_invalid_selection_rejected() -> None:
     with pytest.raises(WebTransportWireError, match="WT-Protocol"):
         select_wt_protocol(("chat",), "video")
+
+
+def test_structured_protocol_offers_and_no_implicit_selection():
+    values = ('x,y', 'x"y', 'x\\y')
+    headers = encode_protocol_headers(values)
+    assert "WT-Protocol" not in headers
+    assert parse_protocol_header(headers["WT-Available-Protocols"]) == values
+    for bad in ('chat', '"a",', '"a", "a"', '"bad\\q"', '"a" "b"'):
+        with pytest.raises(WebTransportWireError):
+            parse_protocol_header(bad)
+
+
+def test_webtransport_application_policy_enforces_client_offers():
+    from tigrcorn_protocols.webtransport.wire import negotiate_application_protocol
+    headers = [(b'wt-available-protocols', b'"a"'), (b'wt-available-protocols', b'"b"')]
+    assert negotiate_application_protocol(headers, '/wt', {'/wt': lambda offers: offers[-1]}) == (
+        ('a', 'b'), 'b', b'"b"'
+    )
+    with pytest.raises(WebTransportWireError):
+        negotiate_application_protocol(headers, '/wt', {'/wt': lambda _: 'unknown'})
