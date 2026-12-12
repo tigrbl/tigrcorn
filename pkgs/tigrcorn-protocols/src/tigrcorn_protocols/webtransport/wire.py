@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 from enum import Enum
 from hashlib import sha256
@@ -528,29 +530,78 @@ def validate_extended_connect(request: ConnectRequest) -> ConnectDecision:
     if request.allowed_origins and origin not in request.allowed_origins:
         return ConnectDecision(False, 403, "origin")
     response_headers: list[tuple[str, str]] = []
-    if request.selected_protocol is not None:
-        response_headers.append(("WT-Protocol", request.selected_protocol))
+    try:
+        offers = parse_protocol_header(_header(headers, HEADER_WT_AVAILABLE_PROTOCOLS) or "")
+        chosen = select_wt_protocol(offers, request.selected_protocol)
+    except WebTransportWireError:
+        return ConnectDecision(False, 400, "invalid-wt-protocol")
+    if chosen is not None:
+        response_headers.append(("WT-Protocol", _protocol_string(chosen)))
     return ConnectDecision(True, 200, "accepted", session_id=request.session_id, response_headers=tuple(response_headers))
 
 
 def select_wt_protocol(available: Sequence[str], selected: str | None) -> str | None:
-    if selected is None:
-        return available[0] if available else None
-    if selected not in available:
+    if selected is not None and selected not in available:
         raise WebTransportWireError("WT-Protocol must be listed in WT-Available-Protocols")
     return selected
 
 
+def _protocol_string(value: str) -> str:
+    if not value or not value.isascii() or not value.isprintable():
+        raise WebTransportWireError("invalid WT protocol string")
+    return '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
 def encode_protocol_headers(available: Sequence[str], selected: str | None = None) -> dict[str, str]:
-    headers = {"WT-Available-Protocols": ", ".join(available)}
+    if len(set(available)) != len(available):
+        raise WebTransportWireError("duplicate WT protocol")
+    headers = {}
+    if available:
+        headers["WT-Available-Protocols"] = ", ".join(map(_protocol_string, available))
     chosen = select_wt_protocol(available, selected)
     if chosen is not None:
-        headers["WT-Protocol"] = chosen
+        headers["WT-Protocol"] = _protocol_string(chosen)
     return headers
 
 
 def parse_protocol_header(value: str) -> tuple[str, ...]:
-    return tuple(part.strip() for part in value.split(",") if part.strip())
+    """Read an ordered list of Structured Field strings, including escaped quotes."""
+
+    if not value.strip(" \t"):
+        return ()
+    result = []
+    seen = set()
+    pos = 0
+    while True:
+        match = _WT_STRING.match(value, pos)
+        if not match:
+            raise WebTransportWireError("invalid WT-Available-Protocols string")
+        token = re.sub(r'\\(["\\])', r'\1', match[1])
+        if token in seen:
+            raise WebTransportWireError("duplicate WT protocol")
+        result.append(token)
+        seen.add(token)
+        pos = match.end()
+        if pos == len(value):
+            return tuple(result)
+        if value[pos] != ",":
+            raise WebTransportWireError("invalid WT-Available-Protocols separator")
+        pos += 1
+
+
+_WT_STRING = re.compile(r'[ \t]*"((?:[\x20-\x21\x23-\x5b\x5d-\x7e]|\\["\\])+)"[ \t]*')
+
+
+def negotiate_application_protocol(headers, path, routes):
+    """Resolve the app's immutable route policy before writing HTTP/3 status."""
+    fields = [v.decode("ascii") for k, v in headers if k.lower() == b"wt-available-protocols"]
+    offers = parse_protocol_header(", ".join(fields))
+    policy = routes.get(path)
+    if policy is None:
+        return offers, None, None
+    selected = select_wt_protocol(offers, policy(offers))
+    response = _protocol_string(selected).encode("ascii") if selected is not None else None
+    return offers, selected, response
 
 
 def parse_webtransport_init_header(value: str) -> dict[str, int]:

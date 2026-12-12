@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .imports import *
+from tigrcorn_protocols.webtransport.wire import WebTransportWireError, negotiate_application_protocol
 from tigrcorn_protocols.scheduler.admission import AdmissionDenied
 from .webtransport import _HTTP3WebTransportSession
 from .webtransport_stream_flow import send_nonpriority_stream_data
@@ -284,6 +285,19 @@ class HTTP3WebTransportStreamsMixin:
                 b'misdirected request',
                 end_stream=True,
             )
+        try:
+            offers, selected, response_protocol = negotiate_application_protocol(
+                request_state.headers, request.path,
+                getattr(self.app, "webtransport_protocol_routes", {}),
+            )
+        except (WebTransportWireError, UnicodeError):
+            return self._build_http3_response_datagrams_locked(
+                session, stream_id, 400, [], b"invalid WebTransport offer", end_stream=True,
+            )
+        except ValueError:
+            return self._build_http3_response_datagrams_locked(
+                session, stream_id, 406, [], b"no compatible WebTransport protocol", end_stream=True,
+            )
         if not self._admit_stream_work(session, stream_id):
             self.access_logger.log_http(session.addr, 'CONNECT', request.path, 503, 'HTTP/3')
             return self._build_http3_response_datagrams_locked(
@@ -295,6 +309,8 @@ class HTTP3WebTransportStreamsMixin:
                 end_stream=True,
             )
         response_headers: list[tuple[bytes, bytes]] = list(profile.response_headers)
+        if response_protocol is not None:
+            response_headers.append((b"wt-protocol", response_protocol))
         draft = next((value for name, value in request_state.headers if name.lower() == b'sec-webtransport-http3-draft'), None)
         if draft and not response_headers:
             response_headers.append((b'sec-webtransport-http3-draft', draft))
@@ -313,6 +329,8 @@ class HTTP3WebTransportStreamsMixin:
             endpoint=endpoint,
             work_lease=session.stream_work_leases.get(stream_id),
         )
+        webtransport.offered_protocols = offers
+        webtransport.selected_protocol = selected
         session.webtransport_sessions[stream_id] = webtransport
         if self.connection_inventory is not None:
             self.connection_inventory.open_session(
