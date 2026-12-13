@@ -171,6 +171,16 @@ def test_polling_reloader_detects_snapshot_changes():
         source.write_text('x = 2\n', encoding='utf-8')
         snap2 = reloader.snapshot()
         assert snap1 != snap2
+
+
+def test_cli_distinguishes_ephemeral_port_from_omitted_port():
+    parser = build_parser()
+    app = "tests.fixtures_pkg.appmod:app"
+    for args, expected in (([], 8000), (["--port", "0"], 0), (["--port", "8081"], 8081)):
+        config = build_config_from_namespace(parser.parse_args([app, *args]))
+        assert config.listeners[0].port == expected
+
+
 def test_server_supervisor_restarts_dead_workers():
     parser = build_parser()
     with tempfile.TemporaryDirectory() as tmp:
