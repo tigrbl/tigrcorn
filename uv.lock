@@ -1167,7 +1167,7 @@ wheels = [
 
 [[package]]
 name = "ssot-cli"
-version = "0.1.20"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ssot-conformance" },
@@ -1175,36 +1175,36 @@ dependencies = [
     { name = "ssot-core" },
     { name = "ssot-pack-contracts" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/44/1a/49a11c2021c66731fc1606394f75d1fe415234d8d91701196a4f4fb324fc/ssot_cli-0.1.20.tar.gz", hash = "sha256:57599c949915e3d467a26310920fc3dcf9a83d3efca8274c22e99468ceaf32ed", size = 54998, upload-time = "2026-07-13T22:13:51.138Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c9/02/73834ac941d5838dbe3d0218f5c626e622e9824be64ccc614cd03315e45d/ssot_cli-0.2.0.tar.gz", hash = "sha256:9d22ff4a05b62e7486c6587c19817d156e5f6c8b8e4af32d04cbb6bb3ae88da6", size = 59892, upload-time = "2026-12-04T08:01:32.496Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c4/24/c1dc244618a06be3723e913a112346fe9f14e50d3f82db31cab61321723d/ssot_cli-0.1.20-py3-none-any.whl", hash = "sha256:3c484cc7d46601bbe31a989debfc445e75be54c8c628977b29b781e168a24d54", size = 55906, upload-time = "2026-07-13T22:13:49.908Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/bc/e4f4353d0a39ca26ad48bb034c9ce9a40f7469e8401c51abdae174f2069a/ssot_cli-0.2.0-py3-none-any.whl", hash = "sha256:3359673cf1c0d55274f46291731f77e87cc359a6dbab02755e1d707556010bf4", size = 59687, upload-time = "2026-12-04T08:01:31.353Z" },
 ]
 
 [[package]]
 name = "ssot-conformance"
-version = "0.2.26"
+version = "0.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ssot-contracts" },
     { name = "ssot-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/38/67f930affa5ee16a502d3a900aec13f9d98f04076f19da410cda3d55d20e/ssot_conformance-0.2.26.tar.gz", hash = "sha256:68f6edc61fef09b942cfcb0f8bbd10d754425c5af7017a9304fd2b71b6521198", size = 17138, upload-time = "2026-07-13T22:13:27.008Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ea/e3/da3da05bf7bc8244eb7d165345f6d31855857901adcbd795b8d7a39ca538/ssot_conformance-0.3.1.tar.gz", hash = "sha256:7705b54efe6c77c4a8f84cf91854025ad50f983de85e341015cc9c47514c52ea", size = 17133, upload-time = "2026-12-12T10:00:54.687Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5e/74/ce3ea6aaff2d9b5da150eb712328cff480bb4ec6b552a107019ae732f17b/ssot_conformance-0.2.26-py3-none-any.whl", hash = "sha256:d830b173fb98713b91f358f298f3b672fba80d3f2c34445df8fb96bc9cff7735", size = 20860, upload-time = "2026-07-13T22:13:26.015Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/23/4d3aab28d08e4add17adba845a180ea001c014e908f1a888cf2cd9bad1fc/ssot_conformance-0.3.1-py3-none-any.whl", hash = "sha256:d9573eec0f64c968719f50e9688555bd2e60f612fba08c811afb43962ffab26c", size = 20850, upload-time = "2026-12-12T10:00:53.641Z" },
 ]
 
 [[package]]
 name = "ssot-contracts"
-version = "0.2.26"
+version = "0.3.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/b6/b2/0ce49c37483e5c126927c170c9446643dec6d66030511576c9da476c615e/ssot_contracts-0.2.26.tar.gz", hash = "sha256:8e4d9aaace88e8468036f1b2f613cf948706dfee7f854fe2fe159a936e26163d", size = 64037, upload-time = "2026-07-13T22:12:23.978Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/74/52/cca368e5561079b1432771a7f3936e7515916f49b5258fd4bcab118442f7/ssot_contracts-0.3.1.tar.gz", hash = "sha256:2ff212d4d5c6ce34bedbbd98f7dd1bf1468c345c6958be83164e33c525da3929", size = 65114, upload-time = "2026-12-12T09:59:34.984Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f7/29/db535e9b8d5877057becd8257319e21f8207f350a2379982001ac0744f28/ssot_contracts-0.2.26-py3-none-any.whl", hash = "sha256:7ef57a6c55a33474451091fcd2877ea2e05b8f04882d476bf4477f8e3721287c", size = 109962, upload-time = "2026-07-13T22:12:22.636Z" },
+    { url = "https://files.pythonhosted.org/packages/68/71/26fde2cacd5feb64e7aae8b75fba1c1c14161a9a7dd6337f0c6d0647ca45/ssot_contracts-0.3.1-py3-none-any.whl", hash = "sha256:2c007d17866652a1124622ea0f2917cc5617a59aef4cc23684049c6d4f1dd60b", size = 112535, upload-time = "2026-12-12T09:59:34.026Z" },
 ]
 
 [[package]]
 name = "ssot-core"
-version = "0.2.26"
+version = "0.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "orjson" },
@@ -1212,23 +1212,23 @@ dependencies = [
     { name = "ssot-pack-contracts" },
     { name = "ssot-views" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ce/ed/be334c0800326e0eb00b8c5c27dbf8536d10e2bfe7c3e5d4f3e03973f14b/ssot_core-0.2.26.tar.gz", hash = "sha256:ed017232552d764434d41a6738e6513545ae44b1b34d6ed4ab1e84dc99171973", size = 269384, upload-time = "2026-07-13T22:12:57.888Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9c/13/a970794408ac24b1f05442a98e7e33f3d1d73f6a0724d9eaa0b400ab8d98/ssot_core-0.3.1.tar.gz", hash = "sha256:c478aae2997b40691e866c64aaf91621598c4bd836bdda580268f4416f4906cb", size = 294745, upload-time = "2026-12-12T10:00:23.898Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d2/ac/7a386b1fdba48bf363fd9858348d71d25bc83417aa2e455369b0e4343261/ssot_core-0.2.26-py3-none-any.whl", hash = "sha256:e3e1a943d2a2a1de8e18607eb3e2b1a9e230b13e65b12d4d2af58a458f49508a", size = 308639, upload-time = "2026-07-13T22:12:56.505Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/92/dc6db14a247565fad711f71a56e904f4c50442e9fb3e2a4f97b8448f9b88/ssot_core-0.3.1-py3-none-any.whl", hash = "sha256:7b03fe1c6a63add62f9c04c132e164a0d4342fdd0f5f42285610e7f3da19aa6a", size = 339351, upload-time = "2026-12-12T10:00:22.434Z" },
 ]
 
 [[package]]
 name = "ssot-pack-contracts"
-version = "0.2.23"
+version = "0.2.25"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d1/b5/a98b312fff95338fc1ea0fdb2b5828375d10c83b90ee0edd9764db69e548/ssot_pack_contracts-0.2.23.tar.gz", hash = "sha256:0e654b84e5702aedcf5a9af32ab7b723eefb861c6ae09777a3b566d47aeecbc3", size = 14082, upload-time = "2026-06-07T20:36:08.605Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fa/73/c8cc1fa10d35c76d55b11d19ab1d021479c7d0a7b1f9e0320ddabc7a56d2/ssot_pack_contracts-0.2.25.tar.gz", hash = "sha256:f42a5edf665390c85582375c8f32b34b44c1423d1284deb43354e979180c1808", size = 14977, upload-time = "2026-12-12T09:59:38.742Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9c/9f/db5b524acf05e63ca79bf2c3cdabcb3bccc0b0902792e17d8972448c47b2/ssot_pack_contracts-0.2.23-py3-none-any.whl", hash = "sha256:671f257399f75c2b8d6988483daea609f385de58f60b52c4679b254c1efe5b15", size = 9546, upload-time = "2026-06-07T20:36:07.651Z" },
+    { url = "https://files.pythonhosted.org/packages/11/1f/3f30e579345c8bfde0431e8502ac8848628949fa0016820ef28b903d96ac/ssot_pack_contracts-0.2.25-py3-none-any.whl", hash = "sha256:b096d746971b8de4ae7dfafc8c6fe5a4c31d7f538b021b3c2ce3518ca5e2801d", size = 10747, upload-time = "2026-12-12T09:59:37.916Z" },
 ]
 
 [[package]]
 name = "ssot-registry"
-version = "0.2.26"
+version = "0.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ssot-cli" },
@@ -1236,21 +1236,21 @@ dependencies = [
     { name = "ssot-core" },
     { name = "ssot-pack-contracts" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fa/28/58968a3fdd7e8fb66b18a1eff3598f3f037636753edd159e7ac6d4c0375d/ssot_registry-0.2.26.tar.gz", hash = "sha256:a64bc9d159012706932d01f76691250eb0743ade57e576014d32aca90981011e", size = 13510, upload-time = "2026-07-13T22:14:10.221Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/91/84/ecafeb9ec07e6c26aaf6bbf9d03198b9ce3316d00121d4775ef709fe676d/ssot_registry-0.3.1.tar.gz", hash = "sha256:8c2e4e9a04f1caa569ab96e01122b7c044ad323c3d06801d3738de32daa7b661", size = 13438, upload-time = "2026-12-12T10:01:16.129Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ee/47/6a50337eed09f0c25ab2dbbfdb027fbb1ca11be52f9aed0b042d8fbb451c/ssot_registry-0.2.26-py3-none-any.whl", hash = "sha256:74f869bc56bec4cbb32ed3fa7935e2693def7384e30577dcacdb3be5430ce179", size = 7219, upload-time = "2026-07-13T22:14:09.134Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/7a/6401394a3158492341f26aec560b5c5be909d70f992ffbba268056f381c7/ssot_registry-0.3.1-py3-none-any.whl", hash = "sha256:481991ca7276689f2ee85e4d10ff6dbbf19335da2d833a029ba7f8f4ecc3e79c", size = 7176, upload-time = "2026-12-12T10:01:14.991Z" },
 ]
 
 [[package]]
 name = "ssot-views"
-version = "0.2.26"
+version = "0.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ssot-contracts" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/06/0d/90fba6f9c65b686ac45a22cecd3d19c1b62969fed9afcd9d530daafb1650/ssot_views-0.2.26.tar.gz", hash = "sha256:3e12832e2e2b44d1a9882e2c3c2cbac2d6e9b1de893468a962b59328232415c9", size = 7456, upload-time = "2026-07-13T22:12:40.959Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9e/bb/b0565be24fdcc25a92eae70cce850a27fac3ed41e324d31e0651636b893b/ssot_views-0.3.1.tar.gz", hash = "sha256:9d14818d6e7f42191abdf9113ecfc81a233aed762762153eb86a8af3dec447e8", size = 8178, upload-time = "2026-12-12T10:00:03.662Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c9/48/8c98d13c62ec352ec65e5f029a37c0d20aacbb3f8a010ba512bfd4fc2130/ssot_views-0.2.26-py3-none-any.whl", hash = "sha256:015c5eddee97ef72b4be7df441470b037e311e95751d267bc3be1fa3d7e6fc20", size = 6996, upload-time = "2026-07-13T22:12:39.983Z" },
+    { url = "https://files.pythonhosted.org/packages/80/53/de89812f9c015388793aff24eb2b9f49217af4bddf3cdf712678d94a3b12/ssot_views-0.3.1-py3-none-any.whl", hash = "sha256:d0d1bbb265a4d99dbc19f1404cb8b33caefd864f5a5b9acdefc25e31ed851eb8", size = 7983, upload-time = "2026-12-12T10:00:02.802Z" },
 ]
 
 [[package]]
@@ -1376,7 +1376,7 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'config-yaml'", specifier = ">=6.0" },
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0" },
     { name = "pyyaml", marker = "extra == 'full-featured'", specifier = ">=6.0" },
-    { name = "ssot-registry", marker = "extra == 'dev'", specifier = ">=0.2.26,<0.3" },
+    { name = "ssot-registry", marker = "extra == 'dev'", specifier = ">=0.3.1,<0.4" },
     { name = "tigr-asgi-contract", specifier = "==0.3.6" },
     { name = "tigrcorn-asgi", editable = "pkgs/tigrcorn-asgi" },
     { name = "tigrcorn-certification", editable = "pkgs/tigrcorn-certification" },
@@ -1417,7 +1417,7 @@ dev = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
     { name = "ruff", specifier = ">=0.9.9" },
-    { name = "ssot-registry", specifier = ">=0.2.26,<0.3" },
+    { name = "ssot-registry", specifier = ">=0.3.1,<0.4" },
     { name = "uvloop", marker = "sys_platform != 'win32'", specifier = ">=0.19.0" },
     { name = "websockets", specifier = ">=12.0" },
     { name = "wsproto", specifier = ">=1.3.0" },
