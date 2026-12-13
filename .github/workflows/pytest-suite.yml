@@ -31,13 +31,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.11', '3.12']
+        python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
-        if: runner.environment == 'github-hosted'
+        with:
+          version: '0.13.6'
       - name: Run the pytest mirror
         run: uv run --locked --python '${{ matrix.python-version }}' --extra certification make test-pytest PYTEST_ARGS=--junitxml=pytest-results.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

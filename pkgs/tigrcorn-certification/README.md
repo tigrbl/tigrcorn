@@ -13,7 +13,7 @@
 <a href="https://pepy.tech/project/tigrcorn-certification"><img alt="Downloads for tigrcorn-certification" src="https://static.pepy.tech/badge/tigrcorn-certification"></a>
 <a href="https://github.com/tigrbl/tigrcorn/blob/master/pkgs/tigrcorn-certification/README.md"><img alt="Hits for tigrcorn-certification README" src="https://hits.sh/github.com/tigrbl/tigrcorn/blob/master/pkgs/tigrcorn-certification/README.md.svg?label=hits"></a>
 <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/license-Apache%202.0-525252"></a>
-<a href="pyproject.toml"><img alt="Python 3.10 | 3.11 | 3.12 | 3.13 | 3.14 supported" src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776ab"></a>
+<a href="pyproject.toml"><img alt="Python 3.11 | 3.12 | 3.13 | 3.14 | 3.15 supported" src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776ab"></a>
 <a href="https://pypi.org/project/tigrcorn-certification/"><img alt="certification role package" src="https://img.shields.io/badge/role-certification-0a7f5a"></a>
 </div>
 
@@ -61,7 +61,7 @@ Release-gate evaluation, strict promotion checks, explicit-surface validation, c
 - Publishes the <code>tigrcorn_certification</code> import surface for named public helpers and entrypoints.
 - Declared runtime dependencies: tigrcorn-compat, tigrcorn-runtime, cryptography, aioquic, h2, websockets, wsproto.
 - Optional dependency surface: aioquic, h2, websockets, wsproto, cryptography.
-- Supports Python 3.10, 3.11, 3.12, 3.13, and 3.14.
+- Supports Python 3.11, 3.12, 3.13, 3.14, and 3.15.
 
 ## Use It When
 

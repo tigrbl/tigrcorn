@@ -13,7 +13,7 @@
 <a href="https://pepy.tech/project/tigrcorn-runtime"><img alt="Downloads for tigrcorn-runtime" src="https://static.pepy.tech/badge/tigrcorn-runtime"></a>
 <a href="https://github.com/tigrbl/tigrcorn/blob/master/pkgs/tigrcorn-runtime/README.md"><img alt="Hits for tigrcorn-runtime README" src="https://hits.sh/github.com/tigrbl/tigrcorn/blob/master/pkgs/tigrcorn-runtime/README.md.svg?label=hits"></a>
 <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/license-Apache%202.0-525252"></a>
-<a href="pyproject.toml"><img alt="Python 3.10 | 3.11 | 3.12 | 3.13 | 3.14 supported" src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776ab"></a>
+<a href="pyproject.toml"><img alt="Python 3.11 | 3.12 | 3.13 | 3.14 | 3.15 supported" src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776ab"></a>
 <a href="https://pypi.org/project/tigrcorn-runtime/"><img alt="runtime role package" src="https://img.shields.io/badge/role-runtime-0a7f5a"></a>
 </div>
 
@@ -61,7 +61,7 @@ Start with run, serve, or serve_import_string when you need the packaged server 
 - Publishes the <code>tigrcorn_runtime</code> import surface for named public helpers and entrypoints.
 - Declared runtime dependencies: tigrcorn-core, tigrcorn-config, tigrcorn-asgi, tigrcorn-transports, tigrcorn-protocols, tigrcorn-security.
 - Optional dependency surface: uvloop, trio.
-- Supports Python 3.10, 3.11, 3.12, 3.13, and 3.14.
+- Supports Python 3.11, 3.12, 3.13, 3.14, and 3.15.
 
 ## Use It When
 

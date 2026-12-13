@@ -2,6 +2,8 @@
 
 ## Changes since 0.3.20
 
+Python 3.11 through 3.15 are supported. Python 3.10 users should stay on 0.3.20 until they upgrade Python.
+
 - WebTransport negotiates an application protocol during HTTP/3 CONNECT and coordinates stream opening and flow control with the ASGI application.
 - Single-worker runners keep admission leases in memory by default. Explicit coordinator paths and supervised workers retain shared file-backed limits.
 - Standalone installs include the Config, HTTP and Static import fixes from #70.

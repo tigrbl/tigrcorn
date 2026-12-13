@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover
-    import tomli as tomllib
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch

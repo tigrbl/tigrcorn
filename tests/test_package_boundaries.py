@@ -2,10 +2,7 @@ from __future__ import annotations
 
 import ast
 import importlib
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover
-    import tomli as tomllib
+import tomllib
 from pathlib import Path
 
 from tools.package_boundaries import PACKAGE_BOUNDARIES, PACKAGE_BY_DISTRIBUTION, workspace_distributions
@@ -67,11 +64,11 @@ def test_package_metadata_is_searchable_typed_and_license_file_based() -> None:
         "Operating System :: OS Independent",
         "Programming Language :: Python :: 3",
         "Programming Language :: Python :: 3 :: Only",
-        "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
+        "Programming Language :: Python :: 3.15",
         "Topic :: Software Development :: Libraries :: Python Modules",
         "Typing :: Typed",
     }
@@ -84,6 +81,8 @@ def test_package_metadata_is_searchable_typed_and_license_file_based() -> None:
         description = project["description"]
         keywords = project["keywords"]
         classifiers = set(project["classifiers"])
+        assert project["requires-python"] == ">=3.11,<3.16"
+        assert "Programming Language :: Python :: 3.10" not in classifiers
 
         assert project["license"] == {"file": "LICENSE"}
         assert pyproject["tool"]["setuptools"]["license-files"] == ["LICENSE"]
@@ -122,7 +121,7 @@ def test_readmes_are_release_quality_package_pages() -> None:
         assert f"https://hits.sh/github.com/tigrbl/tigrcorn/blob/master/pkgs/{boundary.distribution}/README.md.svg?label=hits" in readme
         assert 'href="LICENSE"' in readme
         assert "license-Apache%202.0" in readme
-        assert "python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14" in readme
+        assert "python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15" in readme
         assert f"pip install {boundary.distribution}" in readme
         assert f"import {boundary.import_name}" in readme
         assert pypi_urls[boundary.distribution] in readme
