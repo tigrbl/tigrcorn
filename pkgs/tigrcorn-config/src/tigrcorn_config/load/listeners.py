@@ -54,7 +54,7 @@ def listener_overrides_from_namespace(ns: Namespace) -> list[dict[str, Any]] | N
             kind = "pipe" if ns.transport == "pipe" else "unix"
             listeners.append({"kind": kind, "path": ns.uds})
         else:
-            listeners.append({"kind": ns.transport or "tcp", "host": ns.host or DEFAULT_HOST, "port": ns.port or DEFAULT_PORT})
+            listeners.append({"kind": ns.transport or "tcp", "host": ns.host or DEFAULT_HOST, "port": DEFAULT_PORT if ns.port is None else ns.port})
 
     for listener in listeners:
         _apply_common_listener_fields(ns, listener)
