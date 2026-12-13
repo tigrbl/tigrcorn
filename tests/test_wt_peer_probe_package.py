@@ -78,23 +78,19 @@ def test_wt_peer_probe_package_has_ci_and_publish_rails() -> None:
     reusable = yaml.safe_load(reusable_text)
     publish = yaml.safe_load((ROOT / ".github" / "workflows" / "publish-all-packages.yml").read_text(encoding="utf-8"))
 
-    assert "validate-npm" in reusable["jobs"]
-    assert "validate-wt-peer-probes" in reusable["jobs"]
-    steps = reusable["jobs"]["validate-npm"]["steps"]
     peer_steps = reusable["jobs"]["validate-wt-peer-probes"]["steps"]
-    assert any(step.get("uses") == "actions/setup-node@v6" for step in steps)
     assert any(step.get("uses") == "actions/setup-node@v6" for step in peer_steps)
     assert any(
         step.get("working-directory") == "packages/wt-peer-probes" and step.get("run") == "npm ci --workspaces=false"
-        for step in steps
+        for step in peer_steps
     )
     assert any(
         step.get("working-directory") == "packages/wt-peer-probes" and step.get("run") == "npm run build --workspaces=false"
-        for step in steps
+        for step in peer_steps
     )
     assert any(
         step.get("working-directory") == "packages/wt-peer-probes" and step.get("run") == "npm test --workspaces=false"
-        for step in steps
+        for step in peer_steps
     )
     assert "timeout 90m npx playwright install --with-deps chromium firefox webkit" in reusable_text
     assert any(
