@@ -1255,14 +1255,14 @@ wheels = [
 
 [[package]]
 name = "tigr-asgi-contract"
-version = "0.3.2"
+version = "0.3.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/38/ab/2cbd57f644975f5bddf791304f9df6efeff4457c81147230c3cf3d8a0ea5/tigr_asgi_contract-0.3.2.tar.gz", hash = "sha256:2c035bd4adc129916d1096120e2b2b52757fcaf4b68ba93e1fe8f634b45341c8", size = 19553, upload-time = "2026-04-24T08:18:12.455Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f9/b8/2259a1f4dc183d4a4d407b7b572c64a4138314e8315b9865fdc094bd4f8d/tigr_asgi_contract-0.3.6.tar.gz", hash = "sha256:a4534ea2c9c0284a5045ca9eff5d555cd3f98504abb6980d4ab0398857124813", size = 36087, upload-time = "2026-12-13T09:31:50.769Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e9/49/caf447a71b2c9049e607c8671595f936c0d90b376e2b8d1212184c8772dd/tigr_asgi_contract-0.3.2-py3-none-any.whl", hash = "sha256:964914bc7e412bde08a6dbed04eabda92cc9a4cbc05e049150ea9bf7fafaa337", size = 20097, upload-time = "2026-04-24T08:18:16.47Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/0f/e0b9470c44afe9959a76c76e2acfd200d63d301e845ccfa15e361f6598d3/tigr_asgi_contract-0.3.6-py3-none-any.whl", hash = "sha256:189a815c05158832a7bc24df445bbe6ff301610ba42d01f1acb587a8ee31a630", size = 37381, upload-time = "2026-12-13T09:31:49.636Z" },
 ]
 
 [[package]]
@@ -1377,7 +1377,7 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0" },
     { name = "pyyaml", marker = "extra == 'full-featured'", specifier = ">=6.0" },
     { name = "ssot-registry", marker = "extra == 'dev'", specifier = ">=0.2.26,<0.3" },
-    { name = "tigr-asgi-contract", specifier = ">=0.3.2" },
+    { name = "tigr-asgi-contract", specifier = "==0.3.6" },
     { name = "tigrcorn-asgi", editable = "pkgs/tigrcorn-asgi" },
     { name = "tigrcorn-certification", editable = "pkgs/tigrcorn-certification" },
     { name = "tigrcorn-compat", editable = "pkgs/tigrcorn-compat" },
@@ -1564,7 +1564,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "tigr-asgi-contract", specifier = ">=0.3.2" },
+    { name = "tigr-asgi-contract", specifier = "==0.3.6" },
     { name = "tigrcorn-asgi", editable = "pkgs/tigrcorn-asgi" },
     { name = "tigrcorn-core", editable = "pkgs/tigrcorn-core" },
 ]

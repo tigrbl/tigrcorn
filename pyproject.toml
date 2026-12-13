@@ -47,7 +47,7 @@ dependencies = [
     "tigrcorn-observability==0.3.21.dev1",
     "tigrcorn-compat==0.3.21.dev1",
     "tigrcorn-certification==0.3.21.dev1",
-    "tigr-asgi-contract>=0.3.2",
+    "tigr-asgi-contract==0.3.6",
 ]
 
 [project.optional-dependencies]

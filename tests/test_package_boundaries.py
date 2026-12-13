@@ -18,6 +18,13 @@ def _load_pyproject(path: Path) -> dict:
 WORKSPACE_VERSION = _load_pyproject(ROOT / "pyproject.toml")["project"]["version"]
 
 
+def test_server_and_contract_adapter_pin_the_same_contract() -> None:
+    for path in (ROOT, ROOT / "pkgs" / "tigrcorn-contract"):
+        dependencies = _load_pyproject(path / "pyproject.toml")["project"]["dependencies"]
+        pins = [item for item in dependencies if item.startswith("tigr-asgi-contract")]
+        assert pins == ["tigr-asgi-contract==0.3.6"]
+
+
 def test_workspace_declares_all_target_packages() -> None:
     root_pyproject = _load_pyproject(ROOT / "pyproject.toml")
     members = root_pyproject["tool"]["uv"]["workspace"]["members"]

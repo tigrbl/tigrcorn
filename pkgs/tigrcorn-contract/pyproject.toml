@@ -31,7 +31,7 @@ classifiers = [
 dependencies = [
   "tigrcorn-core==0.3.21.dev1",
   "tigrcorn-asgi==0.3.21.dev1",
-  "tigr-asgi-contract>=0.3.2",
+  "tigr-asgi-contract==0.3.6",
 ]
 
 [tool.setuptools]

@@ -2,10 +2,14 @@ name: _reusable-ci
 
 on:
   workflow_call:
+    inputs:
+      hosted_only:
+        type: boolean
+        default: false
 
 jobs:
   runner-policy:
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'master' && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') }}
+    if: ${{ !inputs.hosted_only && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'master' && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') }}
     runs-on:
       group: tigrcorn-trusted
       labels: ${{ 'sad-lewin' }}
@@ -40,7 +44,7 @@ jobs:
     needs: runner-policy
     if: ${{ !cancelled() }}
     runs-on: >-
-      ${{ github.repository == 'tigrbl/tigrcorn' &&
+      ${{ !inputs.hosted_only && github.repository == 'tigrbl/tigrcorn' &&
           ((github.event_name == 'push' && github.ref == 'refs/heads/master') || needs.runner-policy.outputs.trusted == 'true') &&
           fromJSON('{"group":"tigrcorn-trusted","labels":"sad-lewin"}') ||
           'ubuntu-latest' }}
@@ -132,7 +136,7 @@ jobs:
     needs: runner-policy
     if: ${{ !cancelled() }}
     runs-on: >-
-      ${{ github.repository == 'tigrbl/tigrcorn' &&
+      ${{ !inputs.hosted_only && github.repository == 'tigrbl/tigrcorn' &&
           ((github.event_name == 'push' && github.ref == 'refs/heads/master') || needs.runner-policy.outputs.trusted == 'true') &&
           fromJSON('{"group":"tigrcorn-trusted","labels":"sad-lewin"}') || 'ubuntu-24.04' }}
     permissions:
