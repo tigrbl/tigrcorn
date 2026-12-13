@@ -7,10 +7,7 @@ from textwrap import dedent
 
 import pytest
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover
-    import tomli as tomllib
+import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[1]

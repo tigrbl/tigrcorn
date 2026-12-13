@@ -12,7 +12,40 @@ permissions:
   pull-requests: read
 
 jobs:
+  workflow-source:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          sparse-checkout: .github/workflows
+          persist-credentials: false
+      - id: compare
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=false
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            path=.github/workflows/_reusable-ci.yml
+            base=$(git rev-parse "$BASE_SHA:$path")
+            proposed=$(git rev-parse "HEAD:$path")
+            if [[ "$base" != "$proposed" ]]; then changed=true; fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+  validate-proposed-ci:
+    needs: workflow-source
+    if: needs.workflow-source.outputs.changed == 'true'
+    uses: ./.github/workflows/_reusable-ci.yml
+    with:
+      hosted_only: true
+
   call-reusable-ci:
+    needs: workflow-source
+    if: needs.workflow-source.outputs.changed == 'false'
     uses: tigrbl/tigrcorn/.github/workflows/_reusable-ci.yml@master
 
   call-release-certification:

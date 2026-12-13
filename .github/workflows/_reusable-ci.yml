@@ -2,10 +2,14 @@ name: _reusable-ci
 
 on:
   workflow_call:
+    inputs:
+      hosted_only:
+        type: boolean
+        default: false
 
 jobs:
   runner-policy:
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'master' && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') }}
+    if: ${{ !inputs.hosted_only && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'master' && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') }}
     runs-on:
       group: tigrcorn-trusted
       labels: ${{ 'sad-lewin' }}
@@ -40,27 +44,24 @@ jobs:
     needs: runner-policy
     if: ${{ !cancelled() }}
     runs-on: >-
-      ${{ github.repository == 'tigrbl/tigrcorn' &&
+      ${{ !inputs.hosted_only && github.repository == 'tigrbl/tigrcorn' &&
           ((github.event_name == 'push' && github.ref == 'refs/heads/master') || needs.runner-policy.outputs.trusted == 'true') &&
           fromJSON('{"group":"tigrcorn-trusted","labels":"sad-lewin"}') ||
-          (matrix.python-version == '3.10' && 'ubuntu-22.04' || 'ubuntu-latest') }}
+          'ubuntu-latest' }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - name: Check out repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
       - name: Set up Python
-        if: runner.environment == 'github-hosted' && matrix.python-version != '3.10'
-        uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38
+        if: runner.environment == 'github-hosted'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Set up runner Python 3.10
-        if: runner.environment == 'github-hosted' && matrix.python-version == '3.10'
-        run: bash ./scripts/ci/setup-python310.sh
       - name: Set up isolated Python on sad-lewin
         if: runner.environment == 'self-hosted'
         run: bash ./scripts/ci/setup-uv-python.sh '${{ matrix.python-version }}'
@@ -73,7 +74,7 @@ jobs:
         with:
           command: bash ./scripts/ci/validate.sh
       - name: Upload validation artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: validation-py${{ matrix.python-version }}
           path: |
@@ -135,7 +136,7 @@ jobs:
     needs: runner-policy
     if: ${{ !cancelled() }}
     runs-on: >-
-      ${{ github.repository == 'tigrbl/tigrcorn' &&
+      ${{ !inputs.hosted_only && github.repository == 'tigrbl/tigrcorn' &&
           ((github.event_name == 'push' && github.ref == 'refs/heads/master') || needs.runner-policy.outputs.trusted == 'true') &&
           fromJSON('{"group":"tigrcorn-trusted","labels":"sad-lewin"}') || 'ubuntu-24.04' }}
     permissions:
@@ -146,9 +147,9 @@ jobs:
         node-version: ["22", "23", "24", "25"]
     steps:
       - name: Check out repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
@@ -178,7 +179,7 @@ jobs:
           test tests/wt-peer-api-protocol.playwright.spec.ts --reporter=line
       - name: Upload WebTransport peer probe Playwright report
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: wt-peer-probes-playwright-node${{ matrix.node-version }}-${{ github.sha }}
           path: packages/wt-peer-probes/playwright-report/

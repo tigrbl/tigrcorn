@@ -13,7 +13,7 @@
 <a href="https://pepy.tech/project/tigrcorn-protocols"><img alt="Downloads for tigrcorn-protocols" src="https://static.pepy.tech/badge/tigrcorn-protocols"></a>
 <a href="https://github.com/tigrbl/tigrcorn/blob/master/pkgs/tigrcorn-protocols/README.md"><img alt="Hits for tigrcorn-protocols README" src="https://hits.sh/github.com/tigrbl/tigrcorn/blob/master/pkgs/tigrcorn-protocols/README.md.svg?label=hits"></a>
 <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/license-Apache%202.0-525252"></a>
-<a href="pyproject.toml"><img alt="Python 3.10 | 3.11 | 3.12 | 3.13 | 3.14 supported" src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776ab"></a>
+<a href="pyproject.toml"><img alt="Python 3.11 | 3.12 | 3.13 | 3.14 | 3.15 supported" src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776ab"></a>
 <a href="https://pypi.org/project/tigrcorn-protocols/"><img alt="protocols role package" src="https://img.shields.io/badge/role-protocols-0a7f5a"></a>
 </div>
 
@@ -61,7 +61,7 @@ This package is the main protocol plane for HTTP/1.1, HTTP/2, HTTP/3, WebSocket,
 - Publishes the <code>tigrcorn_protocols</code> import surface for module-oriented public surfaces.
 - Declared runtime dependencies: tigrcorn-core, tigrcorn-config, tigrcorn-asgi, tigrcorn-http, tigrcorn-transports.
 - Optional dependency surface: none.
-- Supports Python 3.10, 3.11, 3.12, 3.13, and 3.14.
+- Supports Python 3.11, 3.12, 3.13, 3.14, and 3.15.
 
 ## Use It When
 

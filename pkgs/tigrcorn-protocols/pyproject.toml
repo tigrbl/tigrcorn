@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tigrcorn-protocols"
-version = "0.3.20"
+version = "0.3.21.dev1"
 description = "Protocol handlers for Tigrcorn HTTP/1.1, HTTP/2, HTTP/3, QUIC, WebSocket, WebTransport, lifespan, and ASGI3 traffic."
 readme = "README.md"
-requires-python = ">=3.10,<3.15"
+requires-python = ">=3.11,<3.16"
 license = {file = "LICENSE"}
 authors = [{name = "Jacob Stewart", email = "jacob@swarmauri.com"}]
 keywords = ["tigrcorn", "http1", "http2", "http3", "websocket", "webtransport", "quic", "asgi3", "protocol-handlers"]
@@ -19,22 +19,22 @@ classifiers = [
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Internet :: WWW/HTTP",
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Topic :: System :: Networking",
   "Typing :: Typed",
 ]
 dependencies = [
-  "tigrcorn-core==0.3.20",
-  "tigrcorn-config==0.3.20",
-  "tigrcorn-asgi==0.3.20",
-  "tigrcorn-http==0.3.20",
-  "tigrcorn-transports==0.3.20",
+  "tigrcorn-core==0.3.21.dev1",
+  "tigrcorn-config==0.3.21.dev1",
+  "tigrcorn-asgi==0.3.21.dev1",
+  "tigrcorn-http==0.3.21.dev1",
+  "tigrcorn-transports==0.3.21.dev1",
 ]
 
 [tool.setuptools]

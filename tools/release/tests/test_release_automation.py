@@ -37,7 +37,9 @@ def test_release_plan_supports_all_packages() -> None:
     assert "tigrcorn-core" in names
     assert "@tigrcorn/wt-peer-probes" in names
     assert plan["prerelease"] is True
-    assert any(release["tag"].startswith("tigrcorn==0.3.18.dev") for release in plan["github_releases"])
+    root = next(release for release in plan["github_releases"] if release["name"] == "tigrcorn")
+    expected = Version.parse(root["old_version"]).bump("patch")
+    assert root["tag"] == f"tigrcorn=={expected}"
 
 
 def test_release_plan_supports_probe_selection() -> None:

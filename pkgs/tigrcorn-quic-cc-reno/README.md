@@ -7,7 +7,7 @@
 <a href="https://pepy.tech/project/tigrcorn-quic-cc-reno"><img alt="Downloads" src="https://static.pepy.tech/badge/tigrcorn-quic-cc-reno"></a>
 <a href="https://github.com/tigrbl/tigrcorn/blob/master/pkgs/tigrcorn-quic-cc-reno/README.md"><img alt="Hits" src="https://hits.sh/github.com/tigrbl/tigrcorn/blob/master/pkgs/tigrcorn-quic-cc-reno/README.md.svg?label=hits"></a>
 <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/license-Apache%202.0-525252"></a>
-<a href="pyproject.toml"><img alt="Python versions" src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776ab"></a>
+<a href="pyproject.toml"><img alt="Python versions" src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-3776ab"></a>
 </div>
 
 ## Install
