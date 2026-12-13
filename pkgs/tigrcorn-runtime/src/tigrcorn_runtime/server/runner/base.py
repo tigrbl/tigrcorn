@@ -67,7 +67,12 @@ class _TigrCornServerBase:
         self.scheduler = ProductionScheduler(policy)
         from tigrcorn_protocols.scheduler.admission import AdmissionController
 
-        self.scheduler.admission = AdmissionController(config.admission)
+        # A private runner has one locked controller. The supervisor supplies
+        # a coordinator path before spawning workers, even with one worker.
+        private = config.process.workers == 1 and config.admission.coordinator_path is None
+        self.scheduler.admission = AdmissionController(
+            config.admission, path=":memory:" if private else None
+        )
         self._request_budget = None
         if config.process.limit_max_requests is not None:
             jitter = max(0, config.process.max_requests_jitter)
