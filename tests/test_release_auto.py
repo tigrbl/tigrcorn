@@ -68,7 +68,7 @@ def test_publish_all_packages_workflow_uses_tokens_choices_and_pinned_actions():
     assert 'publish-mode: trusted' in workflow
     assert 'cobycloud/actions/actions/pypi-publish@main' in workflow
     assert 'cobycloud/actions/actions/npm-publish@main' in workflow
-    assert 'actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26' in workflow
+    assert 'actions/attest@a1948c3f048ba23858d222213b7c278aabede763' in workflow
     assert 'cobycloud/actions/actions/github-release@main' in workflow
     assert 'actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b' not in workflow
     assert 'download-artifact' in workflow
