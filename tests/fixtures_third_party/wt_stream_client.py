@@ -10,16 +10,11 @@ from dataclasses import dataclass
 
 from tigrcorn.constants import DEFAULT_QUIC_SECRET
 from tigrcorn.protocols.http3 import HTTP3ConnectionCore
+from tigrcorn.protocols.http3 import HTTP3ConnectionCore
 from tigrcorn.protocols.http3.codec import (
-    FRAME_SETTINGS,
-    SETTING_ENABLE_CONNECT_PROTOCOL,
-    SETTING_ENABLE_WEBTRANSPORT,
-    SETTING_H3_DATAGRAM,
-    SETTING_WT_ENABLED,
-    SETTING_WT_MAX_SESSIONS,
-    STREAM_TYPE_CONTROL,
-    encode_frame,
-    encode_settings,
+    FRAME_SETTINGS, SETTING_ENABLE_CONNECT_PROTOCOL, SETTING_ENABLE_WEBTRANSPORT,
+    SETTING_H3_DATAGRAM, SETTING_WT_ENABLED, SETTING_WT_MAX_SESSIONS,
+    STREAM_TYPE_CONTROL, encode_frame, encode_settings,
 )
 from tigrcorn.transports.quic import QuicConnection
 from tigrcorn.transports.quic.handshake import QuicTlsHandshakeDriver, TransportParameters
@@ -74,9 +69,7 @@ def _decode_webtransport_bidi_response(data: bytes, *, session_id: int) -> bytes
 
 
 async def probe_wt_stream(
-    host: str,
-    port: int,
-    *,
+    host: str, port: int, *,
     path: bytes = b"/wt",
     origin: bytes = b"https://localhost:8088",
     authority: bytes = b"server.example",
@@ -99,7 +92,7 @@ async def probe_wt_stream(
     wait_for_datagram_response: bool = True,
     rebind_before_second_session: bool = False,
 ) -> WebTransportStreamProbeResult:
-    target = (host, port)
+    target = host, port
     client = QuicConnection(is_client=True, secret=DEFAULT_QUIC_SECRET, local_cid=local_cid)
     client.configure_handshake(
         QuicTlsHandshakeDriver(
@@ -114,8 +107,7 @@ async def probe_wt_stream(
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setblocking(False)
     quic_events: list[str] = []
-    datagrams_sent = 0
-    datagrams_received = 0
+    datagrams_sent = datagrams_received = 0
 
     def send(raw: bytes) -> None:
         nonlocal datagrams_sent
@@ -371,10 +363,9 @@ async def probe_wt_stream(
 
 def _write_json(path_env: str, payload: dict) -> None:
     path = os.environ.get(path_env)
-    if not path:
-        return
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, sort_keys=True)
+    if path:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, sort_keys=True)
 
 
 async def _amain(argv: list[str]) -> int:
@@ -389,8 +380,7 @@ async def _amain(argv: list[str]) -> int:
         print("wt-stream-client 1.0")
         return 0
     result = await probe_wt_stream(
-        os.environ["INTEROP_TARGET_HOST"],
-        int(os.environ["INTEROP_TARGET_PORT"]),
+        os.environ["INTEROP_TARGET_HOST"], int(os.environ["INTEROP_TARGET_PORT"]),
         path=args.path.encode("ascii"),
         origin=args.origin.encode("ascii"),
         authority=args.authority.encode("ascii"),

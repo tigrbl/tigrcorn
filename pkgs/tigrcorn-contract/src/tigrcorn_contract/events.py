@@ -417,6 +417,10 @@ def webtransport_datagram_send(
     return event
 
 
+def emit_failed(message: str) -> dict[str, Any]:
+    return {"type": "transport.emit.failed", "message": message}
+
+
 def emit_complete(
     unit_id: str,
     *,

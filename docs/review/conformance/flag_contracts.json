@@ -12544,7 +12544,7 @@
   ],
   "current_authoritative_boundary": "docs/review/conformance/certification_boundary.json",
   "current_state": {
-    "contract_rows_defined": 162,
+    "contract_rows_defined": 164,
     "notes": [
       "WebTransport operator surface adds --protocol webtransport and WebTransport-specific tuning flags with CLI/config/env/API tests.",
       "Phase 7 reconciles markdown, JSON, CLI help snapshots, and current-state truth for the full 124-flag public surface.",
@@ -12561,7 +12561,7 @@
       "Step 2 descopes trio from the public runtime surface until an end-to-end trio server core is implemented.",
       "Phase 2 adds server-native static route/mount/index/expires controls and closes standard ASGI http.response.pathsend-backed file delivery."
     ],
-    "promotion_ready_rows": 162,
+    "promotion_ready_rows": 164,
     "review_status": "reviewed_phase2",
     "reviewed_contract_rows": 164,
     "runtime_gap_flags": [],

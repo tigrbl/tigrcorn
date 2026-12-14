@@ -22,43 +22,7 @@ from tests.test_entity_semantics_checkpoint import (
 )
 
 
-async def _read_h3_response_with_client_progress(
-    sock: socket.socket,
-    core: HTTP3ConnectionCore,
-    client: QuicConnection,
-    addr: tuple[str, int],
-) -> tuple[list[tuple[bytes, bytes]], bytes]:
-    """Read a streamed HTTP/3 response while driving client ACK/timer progress.
-
-    Large HTTP/3 responses are subject to QUIC anti-amplification and recovery pacing.
-    The checkpoint server path relies on normal client progress signals, so the test
-    pumps scheduled client ACK/timer datagrams back to the server while the response
-    body is streaming.
-    """
-    loop = asyncio.get_running_loop()
-    response_state = None
-    for _ in range(256):
-        idle_deadline = loop.time() + 5.0
-        while True:
-            for raw in client.take_handshake_datagrams() + client.drain_scheduled_datagrams():
-                sock.sendto(raw, addr)
-            remaining = idle_deadline - loop.time()
-            if remaining <= 0:
-                raise TimeoutError('timed out waiting for an HTTP/3 response datagram')
-            delay = client.next_runtime_deadline()
-            timeout = min(remaining, delay) if delay is not None else remaining
-            try:
-                data, _addr = await asyncio.wait_for(loop.sock_recvfrom(sock, 65535), timeout)
-                break
-            except TimeoutError:
-                # The receive may be idle while a delayed ACK or PTO becomes due.
-                continue
-        for event in client.receive_datagram(data):
-            if event.kind == 'stream' and event.stream_id == 0:
-                response_state = core.receive_stream_data(event.stream_id, event.data, fin=event.fin)
-        if response_state is not None and response_state.ended:
-            return response_state.headers, response_state.body
-    raise AssertionError('timed out waiting for full HTTP/3 response body')
+from tests.support.h3_response import _read_h3_response_with_client_progress
 
 
 class StaticDeliveryProductionizationTests(unittest.IsolatedAsyncioTestCase):

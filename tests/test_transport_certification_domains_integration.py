@@ -7,7 +7,7 @@ import pytest
 from tigrcorn_config.load import build_config
 from tigrcorn_config.model import ListenerConfig, ServerConfig
 from tigrcorn_runtime.server.runner import TigrCornServer
-from tigrcorn_transports.registry import TransportDomainError
+from tigrcorn_core.errors import ConfigError
 
 
 async def _app(scope, receive, send):
@@ -77,10 +77,8 @@ def test_strict_profile_rejects_runtime_listener_domain() -> None:
         app=build_config(app=None, profile="strict-h1-origin").app,
         listeners=[ListenerConfig(kind="udp", host="127.0.0.1", port=0, protocols=["quic", "http3"])],
     )
-    server = TigrCornServer(_app, config)
-
-    with pytest.raises(TransportDomainError, match="udp|quic"):
-        asyncio.run(server.start())
+    with pytest.raises(ConfigError, match="udp/quic"):
+        TigrCornServer(_app, config)
 
 
 def test_quic_listener_remains_uncertified_without_quic_evidence() -> None:

@@ -216,7 +216,8 @@ class ContractClosureAssertions(unittest.TestCase):
         self.assertIn("datagram", {item.value for item in contract.Family})
         self.assertEqual(
             {item.value for item in contract.EmitCompletionLevel},
-            {"accepted_by_runtime", "flushed_to_transport"},
+            {"accepted_by_runtime", "flushed_to_transport", "queued_for_transport",
+             "peer_acknowledged", "aborted_by_peer", "failed_during_emit"},
         )
         for scope_type in peer_scope_types | {"tigrcorn.stream", "tigrcorn.datagram"}:
             if scope_type == "webtransport":

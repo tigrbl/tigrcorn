@@ -145,3 +145,47 @@ def test_provisional_keys_are_lazy_and_negotiated_keys_are_installed_once(monkey
     c._refresh_tls_key_material()
     assert calls == [(b"c","handshake"), (b"s","handshake"), (b"ca","application"), (b"sa","application")]
     assert c.client_1rtt_keys.secret == b"ca"
+
+
+@pytest.mark.parametrize("value", [0, 63, 64, 16383, 16384, 2**30, 2**62-1])
+@pytest.mark.parametrize("fin", [False, True])
+def test_wire_backend_frame_equivalence(value, fin):
+    from tigrcorn_transports.quic.streams import codec as quic
+    from tigrcorn_protocols.http3 import codec as h3
+    from tigrcorn_transports.quic.connection.send_encoding import _short_header
+    from tigrcorn_transports.quic.packets import QuicShortHeaderPacket
+
+    frame = quic.QuicStreamFrame(value, value, fin, b"body")
+    crypto = quic.QuicCryptoFrame(value, b"crypto")
+    for codec, args in ((quic, (frame,)), (quic, (crypto,)), (h3, (value, b"request"))):
+        data = b"x" + codec._python_encode(*args)
+        assert codec.encode_frame(*args) == data[1:]
+        assert codec.decode_frame(data+b"tail", 1) == codec._python_decode(data+b"tail", 1)
+        for end in range(1, len(data)):
+            with pytest.raises(Exception) as expected:
+                codec._python_decode(data[:end], 1)
+            with pytest.raises(type(expected.value)) as actual:
+                codec.decode_frame(data[:end], 1)
+            assert actual.value.args == expected.value.args
+    for width in range(1, 5):
+        number = bytes(width)
+        assert _short_header(b"cid", number, fin, True) == QuicShortHeaderPacket(
+            b"cid", number, key_phase=fin, spin_bit=True
+        ).header_bytes()
+
+
+def test_wire_provider_config(monkeypatch):
+    import tigrcorn_core.native as native
+    assert native.wire_backend("python") is None
+    with pytest.raises(ValueError):
+        native.wire_backend("other")
+    monkeypatch.setattr(native, "import_module", lambda name: SimpleNamespace(ABI_VERSION=0))
+    with pytest.raises(RuntimeError):
+        native.wire_backend("rust")
+
+
+def test_implicit_length_stream_consumes_remainder():
+    from tigrcorn_transports.quic.streams import codec
+    for kind in (8, 9, 12, 13):
+        data = bytes([kind, 3, 5, 0, 1])
+        assert codec.decode_frame(data) == codec._python_decode(data)
