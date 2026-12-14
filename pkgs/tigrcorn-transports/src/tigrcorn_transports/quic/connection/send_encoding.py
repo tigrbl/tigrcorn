@@ -12,6 +12,29 @@ if _wire is not None:
     _short_header = _wire.short_header
 
 
+def _python_long_header(kind, version, dcid, scid, number, token, size, minimum):
+    from tigrcorn_core.utils.bytes import encode_quic_varint
+
+    if kind not in (0, 1, 2) or len(number) != 4 or len(dcid) > 20 or len(scid) > 20:
+        raise ValueError("invalid protected long header")
+    prefix = (bytes((0xc3 | kind << 4,)) + version.to_bytes(4, "big")
+              + bytes((len(dcid),)) + dcid + bytes((len(scid),)) + scid)
+    if kind == 0:
+        prefix += encode_quic_varint(len(token)) + token
+    # Packet number and authentication tag are included in the Length field.
+    original = length = size + 20
+    if minimum:
+        needed = minimum - len(prefix)
+        for width, low, high in ((1, 0, 64), (2, 64, 16384), (4, 16384, 1 << 30), (8, 1 << 30, 1 << 62)):
+            length = max(original, low, needed - width)
+            if length < high:
+                break
+    return prefix + encode_quic_varint(length) + number, length - original
+
+
+_long_header = getattr(_wire, "long_header", _python_long_header)
+
+
 class QuicConnectionSendMixinEncoding:
     def _record_packet_send(
         self,
@@ -70,40 +93,17 @@ class QuicConnectionSendMixinEncoding:
         packet_number = state.send
         pn_bytes = packet_number.to_bytes(4, 'big')
         plaintext = b''.join(encode_frame(frame) for frame in frames)
-        original_plaintext_length = len(plaintext)
-        packet = QuicLongHeaderPacket(
-            packet_type=packet_type,
-            version=self.version,
-            destination_connection_id=self.remote_cid,
-            source_connection_id=self.local_cid,
-            packet_number=pn_bytes,
-            payload=b'\x00' * (len(plaintext) + 16),
-            token=token,
+        minimum = _MIN_INITIAL_DATAGRAM_SIZE if self.is_client and packet_type == QuicLongHeaderType.INITIAL else 0
+        header, padding = _long_header(
+            packet_type, self.version, self.remote_cid, self.local_cid, pn_bytes, token, len(plaintext), minimum
         )
-        if packet_type == QuicLongHeaderType.INITIAL and self.is_client:
-            while True:
-                packet_length = len(packet.header_bytes()) + len(plaintext) + 16
-                if packet_length < _MIN_INITIAL_DATAGRAM_SIZE:
-                    plaintext += b'\x00' * (_MIN_INITIAL_DATAGRAM_SIZE - packet_length)
-                elif packet_length > _MIN_INITIAL_DATAGRAM_SIZE and len(plaintext) > original_plaintext_length:
-                    trim = min(packet_length - _MIN_INITIAL_DATAGRAM_SIZE, len(plaintext) - original_plaintext_length)
-                    plaintext = plaintext[:-trim]
-                else:
-                    break
-                packet = QuicLongHeaderPacket(
-                    packet_type=packet_type,
-                    version=self.version,
-                    destination_connection_id=self.remote_cid,
-                    source_connection_id=self.local_cid,
-                    packet_number=pn_bytes,
-                    payload=b'\x00' * (len(plaintext) + 16),
-                    token=token,
-                )
+        if padding:
+            plaintext += bytes(padding)
         raw = protect_quic_packet(
-            packet.header_bytes(),
+            header,
             plaintext,
             packet_number=packet_number,
-            pn_offset=packet.pn_offset,
+            pn_offset=len(header) - len(pn_bytes),
             keys=keys,
         )
         if len(raw) > self._effective_send_datagram_size():

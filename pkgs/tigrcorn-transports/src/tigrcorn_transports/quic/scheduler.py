@@ -39,7 +39,7 @@ class QuicTimerWheel:
         return timer
 
     def cancel(self, kind: str, *, path_key: Any = None, packet_space: str | None = None) -> None:
-        self._active.pop(self._key(kind, path_key=path_key, packet_space=packet_space), None)
+        self._active.pop((kind, path_key, packet_space), None)
 
     def next_delay(self, *, now: float | None = None) -> float | None:
         at = self.now() if now is None else now

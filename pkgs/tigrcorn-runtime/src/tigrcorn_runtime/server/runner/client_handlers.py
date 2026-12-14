@@ -35,7 +35,7 @@ class _TigrCornServerClientHandlerMixin:
                     for session in h3_handler.sessions.values()
                 )
                 self._record_quic_operational_security_packet(
-                    listener_cfg, packet, endpoint
+                    listener_cfg, packet, endpoint, snapshot=False
                 )
                 await h3_handler.handle_packet(packet, endpoint)
                 if len(h3_handler.sessions) > sessions_before:

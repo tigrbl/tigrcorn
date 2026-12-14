@@ -81,3 +81,23 @@ def test_stateless_reset_parse():
     parsed = parse_stateless_reset(packet.encode(), expected_token=token)
     assert parsed.stateless_reset_token == token
     assert parsed.unpredictable_bits == b'xxxxx'
+
+
+@pytest.mark.parametrize("kind", list(QuicLongHeaderType)[:3])
+@pytest.mark.parametrize("size", [0, 43, 44, 45, 1157, 1201, 16363, 16364])
+@pytest.mark.parametrize("token_size", [0, 64, 1109])
+def test_protected_header_vectors(kind, size, token_size):
+    from tigrcorn_transports.quic.connection.send_encoding import _long_header, _python_long_header
+
+    token = bytes(token_size) if kind == 0 else b""
+    args = (kind, 1, b"destination", b"source", b"abcd", token, size)
+    for minimum in (0, 1200):
+        header, padding = _long_header(*args, minimum)
+        assert (header, padding) == _python_long_header(*args, minimum)
+        packet = QuicLongHeaderPacket(*args[:5], bytes(size + padding + 16), token)
+        assert header == packet.header_bytes()
+        assert len(header) - 4 == packet.pn_offset
+        assert len(header) + size + padding + 16 >= minimum
+        if padding:
+            packet.payload = packet.payload[:-1]
+            assert len(packet.header_bytes()) + len(packet.payload) < minimum

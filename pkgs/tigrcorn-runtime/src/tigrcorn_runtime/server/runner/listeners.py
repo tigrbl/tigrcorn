@@ -78,6 +78,7 @@ class _TigrCornServerListenerMixin:
         *,
         attempted_send_bytes: int | None = None,
         address_validated: bool = False,
+        snapshot: bool = True,
     ) -> dict[str, Any] | None:
         if "quic" not in listener_cfg.enabled_protocols:
             return None
@@ -86,6 +87,7 @@ class _TigrCornServerListenerMixin:
         collector = self._quic_operational_security_for_listener(listener_cfg)
         return collector.record_packet_path(
             packet=packet_bytes,
+            snapshot=snapshot,
             endpoint=packet_endpoint,
             attempted_send_bytes=attempted_send_bytes,
             address_validated=address_validated,

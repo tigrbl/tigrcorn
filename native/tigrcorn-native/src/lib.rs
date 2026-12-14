@@ -105,9 +105,57 @@ fn h3_encode<'py>(py: Python<'py>, kind: u64, data: &[u8]) -> PyResult<Bound<'py
     Ok(PyBytes::new(py, &out))
 }
 
+// Caller owns packet protection. Return the associated data and padding count.
+#[pyfunction]
+fn long_header<'py>(
+    py: Python<'py>,
+    kind: u8,
+    version: u32,
+    dcid: &[u8],
+    scid: &[u8],
+    number: &[u8],
+    token: &[u8],
+    size: u64,
+    minimum: u32,
+) -> PyResult<(Bound<'py, PyBytes>, u64)> {
+    if kind > 2 || dcid.len() > 20 || scid.len() > 20 || number.len() != 4 || size >= (1 << 62) - 20
+    {
+        return Err(PyValueError::new_err("invalid protected long header"));
+    }
+    let mut out = Vec::with_capacity(68 + token.len());
+    out.push(0xc3 | (kind << 4));
+    out.extend_from_slice(&version.to_be_bytes());
+    for cid in [dcid, scid] {
+        out.push(cid.len() as u8);
+        out.extend_from_slice(cid);
+    }
+    if kind == 0 {
+        put(&mut out, token.len() as u64)?;
+        out.extend_from_slice(token);
+    }
+    let size = size + 20;
+    let needed = (minimum as u64).saturating_sub(out.len() as u64);
+    let mut length = size;
+    for (width, low, high) in [
+        (1, 0, 64),
+        (2, 64, 16384),
+        (4, 16384, 1 << 30),
+        (8, 1 << 30, 1 << 62),
+    ] {
+        length = size.max(low).max(needed.saturating_sub(width));
+        if length < high {
+            break;
+        }
+    }
+    put(&mut out, length)?;
+    out.extend_from_slice(number);
+    Ok((PyBytes::new(py, &out), length - size))
+}
+
 #[pymodule]
 fn tigrcorn_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ABI_VERSION", 1)?;
+    m.add_function(wrap_pyfunction!(long_header, m)?)?;
     m.add_function(wrap_pyfunction!(frame, m)?)?;
     m.add_function(wrap_pyfunction!(stream, m)?)?;
     m.add_function(wrap_pyfunction!(short_header, m)?)?;

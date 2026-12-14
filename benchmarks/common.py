@@ -90,9 +90,11 @@ def _rss_kib() -> float:
     if os.name == 'nt':
         counters = _PROCESS_MEMORY_COUNTERS()
         counters.cb = ctypes.sizeof(_PROCESS_MEMORY_COUNTERS)
-        process = ctypes.windll.kernel32.GetCurrentProcess()
+        # HANDLE is pointer-sized, including the current-process pseudo handle.
+        current = ctypes.windll.kernel32.GetCurrentProcess
+        current.restype = ctypes.c_void_p
         ok = ctypes.windll.psapi.GetProcessMemoryInfo(
-            process,
+            ctypes.c_void_p(current()),
             ctypes.byref(counters),
             counters.cb,
         )
