@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -84,16 +85,8 @@ def test_release_assembly_release_root_contains_final_bundle_set() -> None:
 
 
 def test_release_assembly_flag_operator_and_performance_bundles_are_current() -> None:
-    flag_index = load_json(RELEASE_ROOT / 'tigrcorn-flag-surface-certification-bundle' / 'index.json')
-    # The archived bundle describes 0.3.9. Check today's parser against today's contracts separately.
-    current = load_json(CONFORMANCE / 'flag_contracts.json')
-    assert current_public_flag_count() == current['public_flag_string_count']
-    assert current['current_state']['promotion_ready_rows'] == current_public_flag_count()
-    expected_public_flag_count = sum(row['flag_count'] for row in flag_index['families'])
-    assert expected_public_flag_count == flag_index['contract_row_count'] == 134
-    assert flag_index['public_flag_count'] == expected_public_flag_count
-    assert flag_index['promotion_ready_count'] == expected_public_flag_count
-    assert flag_index['hazard_clusters_green'] is True
+    index_path = RELEASE_ROOT / 'tigrcorn-flag-surface-certification-bundle' / 'index.json'
+    check_flag_index(index_path)
 
     operator_index = load_json(RELEASE_ROOT / 'tigrcorn-operator-surface-certification-bundle' / 'index.json')
     assert operator_index['implemented_count'] == 7
@@ -106,6 +99,34 @@ def test_release_assembly_flag_operator_and_performance_bundles_are_current() ->
     current_index = load_json(RELEASE_ROOT / 'tigrcorn-performance-certification-bundle' / 'artifacts' / 'phase6_current_release' / 'index.json')
     assert current_index['passed'] == 32
     assert current_index['failed'] == 0
+
+
+def check_flag_index(index_path: Path) -> None:
+    flag_index = load_json(index_path)
+    # The archived bundle describes 0.3.9. Check today's parser against today's contracts separately.
+    current = load_json(CONFORMANCE / 'flag_contracts.json')
+    assert current_public_flag_count() == current['public_flag_string_count']
+    assert current['current_state']['promotion_ready_rows'] == current_public_flag_count()
+    expected_public_flag_count = sum(row['flag_count'] for row in flag_index['families'])
+    # The release checkpoint rebuilds this index in its disposable checkout.
+    # Only the original 0.3.9 snapshot may use the historical flag count.
+    archive_sha256 = '46af9691693fa218acd7ade3d62c8a2fb777b83130e880793a42c2acda5cae0f'
+    archived = hashlib.sha256(index_path.read_text(encoding='utf-8').encode()).hexdigest() == archive_sha256
+    assert expected_public_flag_count == flag_index['contract_row_count']
+    assert expected_public_flag_count == (134 if archived else current_public_flag_count())
+    assert flag_index['public_flag_count'] == expected_public_flag_count
+    assert flag_index['promotion_ready_count'] == expected_public_flag_count
+    assert flag_index['hazard_clusters_green'] is True
+
+
+def test_regenerated_flag_bundle_matches_current_parser(tmp_path, monkeypatch) -> None:
+    from tools.release.checkpoints import release_assembly
+
+    bundle = tmp_path / 'flag-bundle'
+    monkeypatch.setattr(release_assembly, 'ROOT', tmp_path)
+    monkeypatch.setattr(release_assembly, 'FLAG_BUNDLE', bundle)
+    release_assembly.build_flag_bundle()
+    check_flag_index(bundle / 'index.json')
 
 
 def test_release_assembly_current_gate_truth_matches_live_evaluators() -> None:
