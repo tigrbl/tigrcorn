@@ -53,6 +53,10 @@ class HTTP3DatagramHandler(
         self.app = app
         self.config = config
         self.listener = listener
+        self._tls_context = None
+        self._tls_stamp = None
+        if listener.ssl_enabled:
+            self._listener_tls_context()
         self.access_logger = access_logger
         self.scheduler = scheduler
         self.metrics = metrics

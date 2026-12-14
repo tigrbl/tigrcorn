@@ -342,22 +342,6 @@ class QuicConnectionBaseMixin:
         self._ack_delay_exponent = ack_delay_exponent
         self._update_runtime_timers()
 
-    def _initial_keys(self, *, destination_connection_id: bytes | None = None) -> tuple[QuicPacketProtectionKeys, QuicPacketProtectionKeys]:
-        if destination_connection_id is not None:
-            connection_id = destination_connection_id
-        elif self.is_client:
-            connection_id = self.remote_cid or self._original_destination_connection_id or self.local_cid
-        else:
-            connection_id = self._retry_source_connection_id or self.local_cid or self._original_destination_connection_id or self.remote_cid
-        return derive_initial_packet_protection_keys(connection_id)
-
-    def _recv_initial_keys(self, packet: QuicLongHeaderPacket) -> tuple[QuicPacketProtectionKeys, QuicPacketProtectionKeys]:
-        if self.is_client:
-            connection_id = self.remote_cid or self._retry_source_connection_id or self._original_destination_connection_id or packet.source_connection_id
-        else:
-            connection_id = packet.destination_connection_id
-        return derive_initial_packet_protection_keys(connection_id)
-
     def _send_handshake_keys(self) -> QuicPacketProtectionKeys:
         self._refresh_tls_key_material()
         keys = self.client_handshake_keys if self.is_client else self.server_handshake_keys
