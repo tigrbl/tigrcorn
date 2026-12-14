@@ -25,3 +25,18 @@ class ASGI3TransportIdentityExtensionTests(ContractClosureAssertions):
             asyncio.run(send({"type": "http.response.start", "status": 200,
                               "headers": [(b"X-Correlation-ID", b"old")]}))
             self.assertEqual(send.headers, [(b"x-correlation-id", rid.encode())])
+
+    def test_plain_identity_does_not_load_contract_models(self):
+        import subprocess
+        import sys
+
+        subprocess.run(
+            [sys.executable, "-c", """
+import sys
+before = set(sys.modules)
+from tigrcorn_asgi.scopes.identity import transport_identity
+transport_identity("c", request_id="r")
+assert "tigr_asgi_contract" not in set(sys.modules) - before
+"""],
+            check=True,
+        )
