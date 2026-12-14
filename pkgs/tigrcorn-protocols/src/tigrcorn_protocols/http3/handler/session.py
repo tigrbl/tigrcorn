@@ -23,6 +23,7 @@ class HTTP3Session:
     admission_controls: set = field(default_factory=set)
     admission_pending_controls: set = field(default_factory=set)
     runtime_id: str = ""
+    identity_binding: object | None = field(default=None, init=False, repr=False)
     h3: HTTP3ConnectionCore = field(
         default_factory=lambda: HTTP3ConnectionCore(role="server")
     )

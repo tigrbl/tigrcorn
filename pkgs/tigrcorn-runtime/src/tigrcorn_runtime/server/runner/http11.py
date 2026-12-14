@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from tigrcorn_asgi.scopes.identity import stream_request_id, transport_identity
+from tigrcorn_asgi.scopes.identity import bind_connection, stream_request_id, transport_identity
 
 from .imports import *
 
@@ -32,6 +32,7 @@ class _TigrCornServerHTTP11Mixin:
         scope_extensions: dict | None = None,
         connection_id: str | None = None,
     ) -> None:
+        binding = bind_connection(connection_id)
         keep_handling = True
         handled_requests = 0
         while keep_handling and not self.state.shutting_down:
@@ -214,6 +215,7 @@ class _TigrCornServerHTTP11Mixin:
                         scope_extensions=scope_extensions,
                         connection_id=connection_id,
                         session_id=session_id,
+                        identity_binding=binding,
                     )
                 finally:
                     if session_id is not None:

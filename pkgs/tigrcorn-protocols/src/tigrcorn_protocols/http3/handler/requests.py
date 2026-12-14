@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from tigrcorn_asgi.scopes.identity import stream_request_id, transport_identity
+from tigrcorn_asgi.scopes.identity import bind_connection, stream_request_id, transport_identity
 
 from .imports import *
 
@@ -142,7 +142,9 @@ class HTTP3RequestsMixin:
         request = self._build_request(request_state, header_map)
         connection_id = self._connection_id_for_session(session)
         request_id = stream_request_id(connection_id, stream_id)
-        identity = transport_identity(connection_id, request_id=request_id, http_stream_id=stream_id)
+        if getattr(session, "identity_binding", None) is None:
+            session.identity_binding = bind_connection(connection_id)
+        identity = transport_identity(session.identity_binding, request_id=request_id, http_stream_id=stream_id)
         inventory_session_id = None
         if self.connection_inventory is not None:
             inventory_session_id = f"{connection_id}:http3:{stream_id}"

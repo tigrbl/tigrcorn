@@ -17,6 +17,7 @@ class _TigrCornServerHTTP11ServeMixin:
         scope_extensions: dict | None = None,
         connection_id: str | None = None,
         session_id: str | None = None,
+        identity_binding=None,
     ) -> bool:
         host_header = get_header(request.headers, b'host')
         if self.config.allowed_server_names and not authority_allowed(host_header, self.config.allowed_server_names):
@@ -29,7 +30,7 @@ class _TigrCornServerHTTP11ServeMixin:
             scheme=scheme,
             extensions={
                 **self._http11_scope_extensions(request, scope_extensions=scope_extensions),
-                **transport_identity(connection_id, request_id=session_id),
+                **transport_identity(identity_binding or connection_id, request_id=session_id),
             },
             root_path=self.config.proxy.root_path,
             proxy=self.config.proxy,
