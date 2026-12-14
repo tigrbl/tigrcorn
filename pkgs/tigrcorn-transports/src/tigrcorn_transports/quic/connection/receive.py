@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import re
+
 from .imports import *
+
+_PADDING_RUN = re.compile(rb"\x00+")
 
 class QuicConnectionReceiveMixin:
     def _server_maybe_handle_token_or_retry(
@@ -149,6 +153,11 @@ class QuicConnectionReceiveMixin:
                 events.append(QuicEvent(kind='ping', packet_number=packet_number, packet_space=packet_space))
                 continue
             if frame == FRAME_PADDING:
+                # Only skip literal, consecutive one-byte padding at frame
+                # boundaries. Non-minimal encodings still go through decode_frame.
+                run = _PADDING_RUN.match(plaintext, offset)
+                if run is not None:
+                    offset = run.end()
                 continue
             if isinstance(frame, QuicAckFrame):
                 self._handle_ack_frame(frame, packet_space=packet_space)

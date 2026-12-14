@@ -168,6 +168,7 @@ def test_scaffold_import_names_are_available() -> None:
 def test_split_packages_own_executable_modules_and_root_imports_are_shims() -> None:
     import tigrcorn.asgi.send as root_asgi_send
     import tigrcorn.compat.release_gates as root_release_gates
+    import tigrcorn.certification.release_gates as certification_release_gates
     import tigrcorn.config.model as root_config_model
     import tigrcorn.contract.events as root_contract_events
     import tigrcorn.flow.keepalive as root_flow_keepalive
@@ -220,6 +221,7 @@ def test_split_packages_own_executable_modules_and_root_imports_are_shims() -> N
         (root_static.StaticFilesApp, package_static.StaticFilesApp, "tigrcorn_static"),
         (root_release_gates.evaluate_release_gates, package_release_gates.evaluate_release_gates, "tigrcorn_certification"),
     )
+    assert certification_release_gates is package_release_gates is root_release_gates
     for root_symbol, package_symbol, owner_prefix in active_pairs:
         assert root_symbol is package_symbol
         assert package_symbol.__module__.startswith(owner_prefix)

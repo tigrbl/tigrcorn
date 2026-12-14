@@ -129,3 +129,21 @@ def test_quic_path_validation_event_feeds_certification_artifact() -> None:
     assert evidence["qlog"]["events"][0]["connection_id"] == "[redacted]"
     assert exported["udp://127.0.0.1:0"]["address_validation"]["active_address"] == ["203.0.113.10", 53000]
     assert server.describe()["quic_operational_security"]["udp://127.0.0.1:0"]["qlog"]["redacted"] is True
+
+
+def test_deferred_evidence_is_redacted_and_snapshots_are_independent(monkeypatch):
+    from tigrcorn_transports.quic.security import certification
+    runtime = QuicOperationalSecurityRuntime(secret=b"test")
+    calls = []
+    monkeypatch.setattr(certification, "quic_loss_recovery_evidence",
+                        lambda: calls.append(1) or {"value": 1})
+    args = dict(packet=b"abcdefgh", endpoint=("127.0.0.1", 1))
+    assert runtime.record_packet_path(**args, snapshot=False) is None
+    assert not calls
+    first = runtime.runtime_evidence()
+    assert len(calls) == 1
+    second = runtime.record_packet_path(**args)
+    assert first["qlog"]["events"][0]["connection_id"] == "[redacted]"
+    assert len(first["qlog"]["events"]) == 1
+    assert len(second["qlog"]["events"]) == 2
+    assert first["address_validation"] == second["address_validation"]

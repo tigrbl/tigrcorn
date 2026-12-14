@@ -85,7 +85,12 @@ def test_release_assembly_release_root_contains_final_bundle_set() -> None:
 
 def test_release_assembly_flag_operator_and_performance_bundles_are_current() -> None:
     flag_index = load_json(RELEASE_ROOT / 'tigrcorn-flag-surface-certification-bundle' / 'index.json')
-    expected_public_flag_count = current_public_flag_count()
+    # The archived bundle describes 0.3.9. Check today's parser against today's contracts separately.
+    current = load_json(CONFORMANCE / 'flag_contracts.json')
+    assert current_public_flag_count() == current['public_flag_string_count']
+    assert current['current_state']['promotion_ready_rows'] == current_public_flag_count()
+    expected_public_flag_count = sum(row['flag_count'] for row in flag_index['families'])
+    assert expected_public_flag_count == flag_index['contract_row_count'] == 134
     assert flag_index['public_flag_count'] == expected_public_flag_count
     assert flag_index['promotion_ready_count'] == expected_public_flag_count
     assert flag_index['hazard_clusters_green'] is True

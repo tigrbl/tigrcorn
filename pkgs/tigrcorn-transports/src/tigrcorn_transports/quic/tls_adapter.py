@@ -9,6 +9,7 @@ from tigrcorn_security.tls13.messages import (
     EncryptedExtensions,
     Finished,
     HandshakeMessage,
+    HandshakeType,
     NewSessionTicket,
     ServerHello,
     decode_handshake_messages,
@@ -56,4 +57,31 @@ def split_handshake_flights(data: bytes) -> list[QuicTlsFlight]:
         payload.extend(encoded)
     if current_space is not None and payload:
         flights.append(QuicTlsFlight(packet_space=current_space, data=bytes(payload)))
+    return flights
+
+
+def split_encoded_flights(data: bytes) -> list[QuicTlsFlight]:
+    """Group locally generated TLS messages without re-encoding the transcript."""
+    flights = []
+    start = offset = 0
+    space = None
+    while offset < len(data):
+        if len(data) - offset < 4:
+            raise ValueError("truncated TLS handshake header")
+        kind = data[offset]
+        end = offset + 4 + int.from_bytes(data[offset + 1:offset + 4], "big")
+        if end > len(data):
+            raise ValueError("truncated TLS handshake body")
+        if kind in (HandshakeType.CLIENT_HELLO, HandshakeType.SERVER_HELLO):
+            current = PACKET_SPACE_INITIAL
+        elif kind == HandshakeType.NEW_SESSION_TICKET:
+            current = PACKET_SPACE_APPLICATION
+        else:
+            current = PACKET_SPACE_HANDSHAKE
+        if space is not None and space != current:
+            flights.append(QuicTlsFlight(space, data[start:offset]))
+            start = offset
+        offset, space = end, current
+    if space is not None:
+        flights.append(QuicTlsFlight(space, data[start:offset]))
     return flights

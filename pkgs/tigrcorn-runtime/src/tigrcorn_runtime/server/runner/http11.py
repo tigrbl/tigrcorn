@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from tigrcorn_asgi.scopes.identity import stream_request_id, transport_identity
+from tigrcorn_asgi.scopes.identity import bind_connection, stream_request_id, transport_identity
 
 from .imports import *
 
@@ -32,6 +32,7 @@ class _TigrCornServerHTTP11Mixin:
         scope_extensions: dict | None = None,
         connection_id: str | None = None,
     ) -> None:
+        binding = bind_connection(connection_id)
         keep_handling = True
         handled_requests = 0
         while keep_handling and not self.state.shutting_down:
@@ -45,16 +46,14 @@ class _TigrCornServerHTTP11Mixin:
                     request_timeout, self.config.http.http1_header_read_timeout
                 )
             try:
-                request = await asyncio.wait_for(
-                    read_http11_request_head(
+                async with asyncio.timeout(request_timeout):
+                    request = await read_http11_request_head(
                         reader,
                         max_body_size=self.config.max_body_size,
                         max_header_size=self.config.max_header_size,
                         max_incomplete_event_size=self.config.http.http1_max_incomplete_event_size,
                         buffer_size=self.config.http.http1_buffer_size,
-                    ),
-                    timeout=request_timeout,
-                )
+                    )
             except asyncio.TimeoutError:
                 break
             except RequestBodyTooLarge:
@@ -216,6 +215,7 @@ class _TigrCornServerHTTP11Mixin:
                         scope_extensions=scope_extensions,
                         connection_id=connection_id,
                         session_id=session_id,
+                        identity_binding=binding,
                     )
                 finally:
                     if session_id is not None:
@@ -239,7 +239,8 @@ class _TigrCornServerHTTP11Mixin:
                     stream_lease.release()
 
     async def _drain_writer(self, writer: asyncio.StreamWriter) -> None:
-        await asyncio.wait_for(writer.drain(), timeout=self.config.http.write_timeout)
+        async with asyncio.timeout(self.config.http.write_timeout):
+            await writer.drain()
 
     async def _write_continue(self, writer: asyncio.StreamWriter) -> None:
         writer.write(b"HTTP/1.1 100 Continue\r\n\r\n")

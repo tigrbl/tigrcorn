@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .imports import *
+from .packet_setup import QuicPacketSetupMixin
 from .base import QuicConnectionBaseMixin
 from .decode import QuicConnectionDecodeMixin
 from .loss_api import QuicConnectionLossApiMixin
@@ -10,6 +11,7 @@ from .runtime import QuicConnectionRuntimeMixin
 from .send import QuicConnectionSendMixin
 
 class QuicConnection(
+    QuicPacketSetupMixin,
     QuicConnectionReceiveMixin,
     QuicConnectionDecodeMixin,
     QuicConnectionSendMixin,
@@ -39,6 +41,7 @@ class QuicConnection(
     ) -> None:
         self.is_client = is_client
         self.version = version
+        self._initial_key_pair = None
         self.supported_versions = tuple(dict.fromkeys(tuple(supported_versions or (version,)) + (version,)))
         self.local_cid = generate_connection_id() if local_cid is None else local_cid
         self.remote_cid = generate_connection_id() if (is_client and remote_cid is None) else remote_cid
@@ -68,10 +71,8 @@ class QuicConnection(
             PACKET_SPACE_APPLICATION: _PacketSpaceState(name=PACKET_SPACE_APPLICATION),
         }
         self.packet_numbers = _QuicPacketNumberSpaces()
-        self._client_application_secret = derive_secret(self.secret, b'client 1rtt')
-        self._server_application_secret = derive_secret(self.secret, b'server 1rtt')
-        self.client_1rtt_keys = derive_quic_packet_protection_keys(self._client_application_secret)
-        self.server_1rtt_keys = derive_quic_packet_protection_keys(self._server_application_secret)
+        self._client_application_secret = self._server_application_secret = None
+        self._client_keys = self._server_keys = None
         self._client_handshake_secret: bytes | None = None
         self._server_handshake_secret: bytes | None = None
         self.client_handshake_keys: QuicPacketProtectionKeys | None = None

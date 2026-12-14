@@ -234,3 +234,32 @@ def decode_frame(data: bytes, offset: int = 0) -> tuple[QuicFrame, int]:
             offset,
         )
     raise ProtocolError(f'unsupported QUIC frame type: {frame_type}')
+
+
+# Keep reference implementations for extensions, malformed input and parity tests.
+from tigrcorn_core.native import WIRE as _wire
+
+_python_decode = decode_frame
+_python_encode = encode_frame
+
+if _wire is not None:
+    _stream = _wire.stream
+    _frame = _wire.frame
+
+    def encode_frame(frame: QuicFrame) -> bytes:
+        if type(frame) is QuicStreamFrame and type(frame.data) is bytes and type(frame.fin) is bool:
+            try:
+                return _stream(frame.stream_id, frame.offset, frame.fin, frame.data)
+            except (TypeError, OverflowError):
+                pass
+        return _python_encode(frame)
+
+    def decode_frame(data: bytes, offset: int = 0) -> tuple[QuicFrame, int]:
+        if type(data) is bytes and 0 <= offset < len(data) and (data[offset] == 6 or 8 <= data[offset] <= 15):
+            result = _frame(data, offset)
+            if result is not None:
+                kind, stream_id, position, start, end = result
+                if kind == 6:
+                    return QuicCryptoFrame(position, data[start:end]), end
+                return QuicStreamFrame(stream_id, position, bool(kind & 1), data[start:end]), end
+        return _python_decode(data, offset)

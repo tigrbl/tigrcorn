@@ -1,0 +1,9 @@
+[build-system]
+requires = ["maturin>=1.8,<2"]
+build-backend = "maturin"
+
+[project]
+name = "tigrcorn-native"
+version = "0.1.0"
+requires-python = ">=3.11,<3.16"
+description = "Optional Tigrcorn QUIC and HTTP/3 wire primitives"

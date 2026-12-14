@@ -10,7 +10,7 @@ class HTTP2RequestsMixin:
         extensions = {
             **self.scope_extensions,
             **transport_identity(
-                self.connection_id,
+                self.identity_binding,
                 request_id=stream_request_id(self.connection_id, stream_id),
                 http_stream_id=stream_id,
             ),
@@ -41,6 +41,7 @@ class HTTP2RequestsMixin:
                 return
             await collector(message)
 
+        send.bind_tigr_correlation = collector.bind_tigr_correlation
         status = 500
         cleanup: object | None = None
         try:
@@ -115,7 +116,7 @@ class HTTP2RequestsMixin:
         extensions = {
             **self.scope_extensions,
             **transport_identity(
-                self.connection_id,
+                self.identity_binding,
                 request_id=stream_request_id(self.connection_id, stream_id),
                 http_stream_id=stream_id,
             ),
@@ -165,6 +166,14 @@ class HTTP2RequestsMixin:
         response_started = False
         response_complete = False
         final_status = 500
+        correlation = None
+
+        def bind_correlation(value):
+            nonlocal correlation
+            if response_started or correlation is not None:
+                return False
+            correlation = value
+            return True
 
         async def send(message: dict) -> None:
             nonlocal response_started, response_complete, final_status
@@ -179,6 +188,9 @@ class HTTP2RequestsMixin:
             if message_type == "http.response.start":
                 status = int(message["status"])
                 headers = list(message.get("headers", []))
+                if correlation is not None:
+                    headers = [(k, v) for k, v in headers if k.lower() != b"x-correlation-id"]
+                    headers.append((b"x-correlation-id", correlation))
                 if status < 200:
                     await self._send_stream_headers(stream_id, status, sanitize_early_hints_headers(headers), end_stream=False)
                     return
@@ -203,6 +215,7 @@ class HTTP2RequestsMixin:
                 return
             raise ProtocolError(f"unsupported HTTP/2 ASGI send message: {message_type!r}")
 
+        send.bind_tigr_correlation = bind_correlation
         try:
             await self.app(scope, receive, send)
             if state.request_body_rejected:

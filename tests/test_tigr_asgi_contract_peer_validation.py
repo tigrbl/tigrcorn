@@ -92,6 +92,9 @@ async def _captured_webtransport_scope() -> dict:
             return "local-cid"
 
     class Handler:
+        def _connection_id_for_session(self, session):
+            return f"conn:h3:{session.quic.local_cid.hex()}"
+
         config = SimpleNamespace(webtransport=SimpleNamespace(max_streams=4))
 
         async def app(self, scope: dict, receive, send) -> None:
@@ -158,7 +161,14 @@ def _runtime_scopes_by_peer_type() -> dict[str, dict]:
 
 
 def _peer_event_examples() -> dict[str, dict]:
+    from tigrcorn_contract.events import emit_failed
+    from tigrcorn_contract.stream_control import stream_control, resume_event
+    resume = dict(resume_token="token", client_id="client", session_id="wt-1", stream_id="stream-1", binding="webtransport")
+    controls = [stream_control("wt-1", "stream-1", action) for action in ("close", "reset", "stop_sending")]
+    controls.extend([resume_event("request", **resume), resume_event("accept", accepted_offset=0, **resume),
+                     resume_event("reject", reason="expired", **resume)])
     return {
+        **{event["type"]: event for event in controls},
         "http.request": http_request("http-1", body=b"hello"),
         "http.disconnect": http_disconnect("http-1"),
         "http.response.start": http_response_start("http-1", status=200),
@@ -184,6 +194,7 @@ def _peer_event_examples() -> dict[str, dict]:
         "lifespan.shutdown": lifespan_shutdown("life-1"),
         "lifespan.shutdown.complete": lifespan_shutdown_complete("life-1"),
         "lifespan.shutdown.failed": lifespan_shutdown_failed("life-1", message="shutdown failed"),
+        "transport.emit.failed": emit_failed("failed"),
         "transport.emit.complete": emit_complete("unit-1"),
     }
 
@@ -195,9 +206,9 @@ def test_tigr_asgi_contract_is_external_peer_dependency() -> None:
 
     assert "tigr-asgi-contract" in boundary.depends_on
     assert "tigr-asgi-contract" not in PACKAGE_BY_DISTRIBUTION
-    assert any(dependency.startswith("tigr-asgi-contract>=") for dependency in contract_dependencies)
+    assert any(dependency == f"tigr-asgi-contract=={contract.CONTRACT_VERSION}" for dependency in contract_dependencies)
     assert f"tigrcorn-contract=={_project_version(ROOT / 'pkgs' / 'tigrcorn-contract' / 'pyproject.toml')}" in umbrella_dependencies
-    assert any(dependency.startswith("tigr-asgi-contract>=") for dependency in umbrella_dependencies)
+    assert any(dependency == f"tigr-asgi-contract=={contract.CONTRACT_VERSION}" for dependency in umbrella_dependencies)
 
 
 def test_tigr_asgi_contract_peer_version_matches_installed_surface() -> None:

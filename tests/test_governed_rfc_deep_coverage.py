@@ -244,7 +244,7 @@ class GovernedRFCDeepCoverageTests(unittest.IsolatedAsyncioTestCase):
 
         handler._build_http3_response_datagrams_locked = fake_response  # type: ignore[method-assign]
         session = SimpleNamespace(
-            addr=('127.0.0.1', 5555),
+            runtime_id='early', addr=('127.0.0.1', 5555),
             quic=SimpleNamespace(handshake_driver=SimpleNamespace(_using_psk=True, early_data_accepted=False)),
             stream_work_leases={},
         )

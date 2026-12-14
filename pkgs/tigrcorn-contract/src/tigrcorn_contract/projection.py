@@ -254,7 +254,7 @@ def _fallback_classify(scope: dict[str, Any], channel: str, event: dict[str, Any
 def project_event_classification(scope: dict[str, Any], channel: str, event: dict[str, Any]) -> EventProjection:
     if "subsurface" in event:
         raise ProtocolError("subsurface is not a contract event payload field")
-    project_scope_classification(scope)
+    fallback_projection = _fallback_classify(scope, channel, event)
     event_type = str(event.get("type", ""))
     if _contract_classify_event is not None:
         try:
@@ -262,13 +262,12 @@ def project_event_classification(scope: dict[str, Any], channel: str, event: dic
             if _contract_validate_event_payload is not None and not _contract_validate_event_payload(event_type, event, row):
                 raise ProtocolError(f"event payload failed contract validation: {event_type!r}")
             contract_projection = _row_to_projection(row)
-            fallback_projection = _fallback_classify(scope, channel, event)
             if _projection_key(contract_projection) != _projection_key(fallback_projection):
                 raise ProtocolError(f"contract classification drift for {channel}:{event_type}")
             return contract_projection
         except Exception as exc:
             raise ProtocolError(str(exc)) from exc
-    return _fallback_classify(scope, channel, event)
+    return fallback_projection
 
 
 def project_receive_event(scope: dict[str, Any], event: dict[str, Any]) -> EventProjection:

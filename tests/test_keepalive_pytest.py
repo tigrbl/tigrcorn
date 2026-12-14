@@ -1,5 +1,3 @@
-"""Pytest mirror of test_concurrency_keepalive_closure.py."""
-
 from __future__ import annotations
 
 import asyncio

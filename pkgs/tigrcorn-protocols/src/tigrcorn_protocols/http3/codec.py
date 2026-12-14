@@ -217,3 +217,25 @@ def decode_single_varint(payload: bytes, *, context: str) -> int:
     if offset != len(payload):
         raise HTTP3ConnectionError(f'invalid {context} frame size', error_code=H3_FRAME_ERROR)
     return value
+
+
+from tigrcorn_core.native import WIRE as _wire
+
+_python_decode = decode_frame
+_python_encode = encode_frame
+if _wire is not None:
+    _read_frame = _wire.h3_frame
+    _write_frame = _wire.h3_encode
+
+    def encode_frame(frame_type: int, payload: bytes = b"") -> bytes:
+        if type(payload) is bytes and 0 <= frame_type < (1 << 62):
+            return _write_frame(frame_type, payload)
+        return _python_encode(frame_type, payload)
+
+    def decode_frame(data: bytes, offset: int = 0) -> tuple[HTTP3Frame, int]:
+        if type(data) is bytes and 0 <= offset < len(data):
+            result = _read_frame(data, offset)
+            if result is not None:
+                kind, start, end = result
+                return HTTP3Frame(frame_type=kind, payload=data[start:end]), end
+        return _python_decode(data, offset)

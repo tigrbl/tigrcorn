@@ -260,7 +260,9 @@ class QuicConnectionRuntimeMixin:
                 self._timer_wheel.schedule(_TIMER_LOSS, space.loss_time, path_key=path_key, packet_space=packet_space)
             if not path_has_loss:
                 for packet_space in (PACKET_SPACE_INITIAL, PACKET_SPACE_HANDSHAKE, PACKET_SPACE_APPLICATION):
-                    if path_state.recovery._space(packet_space).loss_time is None:
+                    if packet_space not in path_state.recovery.spaces:
+                        # Existing spaces were already reconciled above.
+                        path_state.recovery._space(packet_space)
                         self._timer_wheel.cancel(_TIMER_LOSS, path_key=path_key, packet_space=packet_space)
             pto_delay = path_state.recovery.next_pto_deadline(now=at)
             if pto_delay is None:

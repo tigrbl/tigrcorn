@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tigrcorn_asgi.scopes.identity import bind_connection
+
 from .imports import *
 from .connect import HTTP2ConnectMixin
 from .flow_control import HTTP2FlowControlMixin
@@ -56,6 +58,7 @@ class HTTP2ConnectionHandler(
         self.prebuffer = prebuffer
         self.scope_extensions = dict(scope_extensions or {})
         self.connection_id = connection_id
+        self.identity_binding = bind_connection(connection_id)
         self.connection_inventory = connection_inventory
         self.state = H2ConnectionState()
         self.state.local_settings[SETTING_MAX_CONCURRENT_STREAMS] = (

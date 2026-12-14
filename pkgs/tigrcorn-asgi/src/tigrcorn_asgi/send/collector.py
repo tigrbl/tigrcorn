@@ -21,6 +21,14 @@ def _default_spool_threshold() -> int:
 
 @dataclass(slots=True)
 class HTTPResponseCollector:
+    _correlation: bytes | None = field(default=None, init=False, repr=False)
+
+    def bind_tigr_correlation(self, value: bytes) -> bool:
+        if self.status is not None or self._correlation is not None:
+            return False
+        self._correlation = value
+        return True
+
     status: int | None = None
     headers: list[tuple[bytes, bytes]] = field(default_factory=list)
     body_parts: list[bytes] = field(default_factory=list)
@@ -116,6 +124,9 @@ class HTTPResponseCollector:
     def _handle_response_start(self, message: dict) -> None:
         status = int(message["status"])
         headers = list(message.get("headers", []))
+        if self._correlation is not None:
+            headers = [(k, v) for k, v in headers if k.lower() != b"x-correlation-id"]
+            headers.append((b"x-correlation-id", self._correlation))
         if status < 200:
             if self.status is not None or self.body_parts or self.complete or self.uses_streamed_body or self.has_spooled_body():
                 raise ASGIProtocolError("informational response sent after final response start")

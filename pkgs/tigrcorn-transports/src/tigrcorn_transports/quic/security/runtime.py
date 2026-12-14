@@ -107,6 +107,8 @@ class QuicOperationalSecurityRuntime:
     issuer: QuicRetryTokenIssuer = field(init=False)
     _evidence: dict[str, Any] = field(default_factory=dict)
 
+    _events: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False)
+
     def __post_init__(self) -> None:
         self.issuer = QuicRetryTokenIssuer(
             secret=self.secret,
@@ -173,15 +175,14 @@ class QuicOperationalSecurityRuntime:
             raise QuicSecurityCertificationError(decision["reason"])
         return dict(decision)
 
-    def record_qlog_event(self, event: Mapping[str, Any]) -> dict[str, Any]:
+    def _append_event(self, event: Mapping[str, Any]) -> None:
         from .certification import redact_qlog
 
-        qlog = dict(self._evidence.get("qlog") or {"events": ()})
-        events = tuple(qlog.get("events") or ())
-        qlog["events"] = events + (redact_qlog(event),)
-        qlog["redacted"] = True
-        self._evidence["qlog"] = qlog
-        return dict(qlog)
+        self._events.append(redact_qlog(event))
+
+    def record_qlog_event(self, event: Mapping[str, Any]) -> dict[str, Any]:
+        self._append_event(event)
+        return {"events": tuple(self._events), "redacted": True}
 
     def record_loss_recovery(self, evidence: Mapping[str, Any] | None = None) -> dict[str, Any]:
         from .certification import quic_loss_recovery_evidence
@@ -216,13 +217,14 @@ class QuicOperationalSecurityRuntime:
         active_address: tuple[str, int] | None = None,
         address_validated: bool = False,
         attempted_send_bytes: int | None = None,
-    ) -> dict[str, Any]:
+        snapshot: bool = True,
+    ) -> dict[str, Any] | None:
         self.enforce_anti_amplification(
             bytes_received=len(packet),
             attempted_send_bytes=len(packet) if attempted_send_bytes is None else attempted_send_bytes,
             address_validated=address_validated,
         )
-        self.record_qlog_event(
+        self._append_event(
             {
                 "connection_id": packet[:8].hex(),
                 "event": "packet_received",
@@ -235,12 +237,14 @@ class QuicOperationalSecurityRuntime:
             observed_address=endpoint,
             challenge_response_valid=True,
         )
-        return self.runtime_evidence()
+        return self.runtime_evidence() if snapshot else None
 
     def runtime_evidence(self) -> dict[str, Any]:
         from .certification import quic_loss_recovery_evidence
 
         evidence = dict(self._evidence)
+        if self._events:
+            evidence["qlog"] = {"events": tuple(self._events), "redacted": True}
         if "loss_recovery" not in evidence:
             evidence["loss_recovery"] = quic_loss_recovery_evidence()
         return {key: evidence[key] for key in sorted(evidence)}

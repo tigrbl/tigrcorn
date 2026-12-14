@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from .imports import *
 
 
@@ -214,10 +216,27 @@ class HTTP3LifecycleMixin:
             getattr(handshake, "early_data_accepted", False)
         )
 
+    def _listener_tls_context(self):
+        # Keep connection-specific secrets and transport parameters out of the
+        # listener cache. Detect file replacement as well as in-place rotation.
+        listener = self.listener
+        if getattr(listener, "ocsp_mode", "off") != "off" or getattr(listener, "crl_mode", "off") != "off":
+            # Validation policies with mutable revocation caches remain session-local.
+            return build_server_ssl_context(listener)
+        stamp = []
+        for path in (listener.ssl_certfile, listener.ssl_keyfile, listener.ssl_ca_certs, getattr(listener, "ssl_crl", None)):
+            if path:
+                info = os.stat(path)
+                stamp.append((path, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns))
+        if self._tls_context is None or self._tls_stamp != stamp:
+            self._tls_context = build_server_ssl_context(listener)
+            self._tls_stamp = stamp
+        return self._tls_context
+
     def _configure_session_handshake(self, session: HTTP3Session) -> None:
         if not self.listener.ssl_enabled or session.quic.handshake_driver is not None:
             return
-        context = build_server_ssl_context(self.listener)
+        context = self._listener_tls_context()
         assert context is not None
         transport_parameters = TransportParameters(
             max_udp_payload_size=self.listener.max_datagram_size,

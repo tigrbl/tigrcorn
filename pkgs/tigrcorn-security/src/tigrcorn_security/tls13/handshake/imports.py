@@ -89,7 +89,7 @@ from tigrcorn_security.tls13.messages import (
     decode_handshake_message,
 )
 from tigrcorn_security.tls13.transcript import HandshakeTranscript
-from tigrcorn_transports.quic.tls_adapter import split_handshake_flights
+from tigrcorn_transports.quic.tls_adapter import split_encoded_flights, split_handshake_flights
 
 _SERVER_CERT_VERIFY_CONTEXT = b'TLS 1.3, server CertificateVerify'
 _CLIENT_CERT_VERIFY_CONTEXT = b'TLS 1.3, client CertificateVerify'

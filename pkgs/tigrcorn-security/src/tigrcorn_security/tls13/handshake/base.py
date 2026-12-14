@@ -160,7 +160,7 @@ class _QuicTlsHandshakeBase:
         self._transcript.hash_name = parameters.hash_name
 
     def outbound_flights(self, data: bytes) -> list[HandshakeFlight]:
-        return [HandshakeFlight(packet_space=flight.packet_space, data=flight.data) for flight in split_handshake_flights(data)]
+        return [HandshakeFlight(packet_space=flight.packet_space, data=flight.data) for flight in split_encoded_flights(data)]
 
     def _current_transcript_hash(self) -> bytes:
         return self._transcript.digest()
@@ -274,20 +274,26 @@ class _QuicTlsHandshakeBase:
         self.state = 'client_wait_server'
         return encoded
 
-    def _derive_handshake_secrets(self) -> tuple[bytes, bytes]:
+    def _schedule_secret(self) -> bytes:
         if self._shared_secret is None:
             _raise_tls(AlertDescription.INTERNAL_ERROR, 'shared secret is not available')
         if self._early_secret is None:
             self._early_secret = self._key_schedule.make_early_secret(None)
-        handshake_secret = self._key_schedule.handshake_secret(self._early_secret, self._shared_secret)
+        cached = getattr(self, "_handshake_schedule", None)
+        if (cached is None or cached[0] is not self._key_schedule
+                or cached[1] is not self._early_secret or cached[2] is not self._shared_secret):
+            secret = self._key_schedule.handshake_secret(self._early_secret, self._shared_secret)
+            cached = self._key_schedule, self._early_secret, self._shared_secret, secret
+            self._handshake_schedule = cached
+        return cached[3]
+
+    def _derive_handshake_secrets(self) -> tuple[bytes, bytes]:
+        handshake_secret = self._schedule_secret()
         return self._key_schedule.handshake_traffic_secrets(handshake_secret, self._transcript)
 
     def _derive_application_secrets(self) -> tuple[bytes, bytes]:
-        if self._shared_secret is None:
-            _raise_tls(AlertDescription.INTERNAL_ERROR, 'shared secret is not available')
-        if self._early_secret is None:
-            self._early_secret = self._key_schedule.make_early_secret(None)
-        handshake_secret = self._key_schedule.handshake_secret(self._early_secret, self._shared_secret)
+        handshake_secret = self._schedule_secret()
+        self._handshake_schedule = None
         self._master_secret = self._key_schedule.master_secret(handshake_secret)
         return self._key_schedule.application_traffic_secrets(self._master_secret, self._transcript)
 

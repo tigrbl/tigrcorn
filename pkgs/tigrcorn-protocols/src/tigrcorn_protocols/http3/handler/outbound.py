@@ -316,5 +316,5 @@ class HTTP3OutboundMixin:
         # resolved before packet encoding, never by reordering wire datagrams.
         session.pending_outbound.extend(outbound)
         self._flush_pending_outbound(session, endpoint)
-        if session.addr in self.sessions and self.sessions.get(session.addr) is session:
+        if self.sessions.get(session.addr) is session:
             self._arm_session_timer(session, endpoint)
