@@ -71,10 +71,8 @@ class QuicConnection(
             PACKET_SPACE_APPLICATION: _PacketSpaceState(name=PACKET_SPACE_APPLICATION),
         }
         self.packet_numbers = _QuicPacketNumberSpaces()
-        self._client_application_secret = derive_secret(self.secret, b'client 1rtt')
-        self._server_application_secret = derive_secret(self.secret, b'server 1rtt')
-        self.client_1rtt_keys = derive_quic_packet_protection_keys(self._client_application_secret)
-        self.server_1rtt_keys = derive_quic_packet_protection_keys(self._server_application_secret)
+        self._client_application_secret = self._server_application_secret = None
+        self._client_keys = self._server_keys = None
         self._client_handshake_secret: bytes | None = None
         self._server_handshake_secret: bytes | None = None
         self.client_handshake_keys: QuicPacketProtectionKeys | None = None

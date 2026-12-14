@@ -71,3 +71,77 @@ def test_listener_context_tracks_rotation_and_does_not_share_policy(tmp_path, mo
     assert handler._listener_tls_context() is not original
     listener.ocsp_mode = "required"
     assert handler._listener_tls_context() is not handler._listener_tls_context()
+
+
+def test_outbound_flights_preserve_exact_bytes_and_boundaries():
+    from tigrcorn_transports.quic.tls_adapter import split_encoded_flights
+
+    def message(tag, data):
+        return bytes([tag]) + len(data).to_bytes(3, "big") + data
+
+    hello = message(1, b"abc") + message(2, b"def")
+    handshake = message(8, b"extensions") + message(20, b"finished")
+    ticket = message(4, b"ticket")
+    flights = split_encoded_flights(hello + handshake + ticket)
+    assert [(f.packet_space, f.data) for f in flights] == [
+        ("initial", hello), ("handshake", handshake), ("application", ticket)
+    ]
+    assert split_encoded_flights(b"") == []
+    for bad in (hello[:-1], hello + b"x", ticket[:3]):
+        with pytest.raises(ValueError):
+            split_encoded_flights(bad)
+
+
+@pytest.mark.parametrize("size", [1, 38, 39, 40, 63, 64, 1100, 16383, 16384])
+@pytest.mark.parametrize("token", [b"", b"x" * 64])
+def test_initial_wire_size_matches_encoded_packet(size, token):
+    c = QuicConnection(is_client=False, remote_cid=b"peer", max_datagram_size=32768)
+    frame = QuicCryptoFrame(offset=63, data=b"a" * size)
+    expected = c._packet_wire_size(packet_space=PACKET_SPACE_INITIAL, frames=[frame], token=token)
+    assert len(c._encode_initial([frame], token=token)) == expected
+
+
+@pytest.mark.parametrize("budget", [63, 64, 65, 66, 16384, 16385, 16386, 16387, 16388, 2**30+4])
+def test_varint_capacity_is_exact(budget):
+    from tigrcorn_transports.quic.connection.packet_setup import _capacity, _width
+    from tigrcorn_core.utils.bytes import encode_quic_varint
+
+    n = _capacity(budget)
+    assert _width(n) == len(encode_quic_varint(n))
+    assert n + _width(n) <= budget < n + 1 + _width(n+1)
+
+
+@pytest.mark.parametrize("offset", [0, 63, 64, 16384])
+def test_stream_capacity_matches_short_packet(offset):
+    from tigrcorn_transports.quic.connection.imports import QuicStreamFrame
+    c = QuicConnection(is_client=True, secret=b"test")
+    n = c._stream_capacity(1200, 64, offset)
+    raw = c._encode_short([QuicStreamFrame(stream_id=64, offset=offset, data=b"x"*n, fin=True)])
+    assert len(raw) == 1200
+
+
+def test_provisional_keys_are_lazy_and_negotiated_keys_are_installed_once(monkeypatch):
+    from tigrcorn_transports.quic.connection.imports import ProtocolError
+    c = QuicConnection(is_client=True)
+    assert c._client_application_secret is None
+    driver = SimpleNamespace(_client_handshake_secret=b"c", _server_handshake_secret=b"s", traffic_secrets=None)
+    c.handshake_driver = driver
+    with pytest.raises(ProtocolError):
+        _ = c.client_1rtt_keys
+    calls = []
+
+    def derive(secret, *, stage):
+        calls.append((secret, stage))
+        return SimpleNamespace(secret=secret)
+
+    monkeypatch.setattr(c, "_update_local_transport_parameters", lambda: None)
+    monkeypatch.setattr(c, "_derive_tls_packet_protection_keys", derive)
+    c._refresh_tls_key_material()
+    driver.traffic_secrets = SimpleNamespace(
+        client_handshake_secret=b"c", server_handshake_secret=b"s",
+        client_early_secret=None, client_application_secret=b"ca", server_application_secret=b"sa",
+    )
+    c._refresh_tls_key_material()
+    c._refresh_tls_key_material()
+    assert calls == [(b"c","handshake"), (b"s","handshake"), (b"ca","application"), (b"sa","application")]
+    assert c.client_1rtt_keys.secret == b"ca"

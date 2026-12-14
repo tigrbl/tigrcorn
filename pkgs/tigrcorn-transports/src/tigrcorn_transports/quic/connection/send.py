@@ -280,31 +280,12 @@ class QuicConnectionSendMixin:
         cursor = 0
         budget = self._effective_send_datagram_size()
         while cursor < len(data) or not packets:
-            remaining = data[cursor:]
-            low, high = 0, min(len(remaining), budget)
-            while low < high:
-                candidate = (low + high + 1) // 2
-                candidate_fin = fin and cursor + candidate == len(data)
-                size = self._packet_wire_size(
-                    packet_space=PACKET_SPACE_APPLICATION,
-                    frames=[
-                        QuicStreamFrame(
-                            stream_id=stream_id,
-                            offset=stream_state.send_offset,
-                            data=remaining[:candidate],
-                            fin=candidate_fin,
-                        )
-                    ],
-                )
-                if size <= budget:
-                    low = candidate
-                else:
-                    high = candidate - 1
-            if remaining and low == 0:
+            capacity = self._stream_capacity(budget, stream_id, stream_state.send_offset)
+            if capacity < 0 or (cursor < len(data) and capacity == 0):
                 raise ProtocolError(
                     'effective UDP payload ceiling cannot carry a QUIC STREAM frame'
                 )
-            chunk = remaining[:low]
+            chunk = data[cursor:cursor + capacity]
             chunk_fin = fin and cursor + len(chunk) == len(data)
             offset = stream_state.reserve_send(chunk, fin=chunk_fin)
             if chunk:
@@ -322,7 +303,7 @@ class QuicConnectionSendMixin:
                 )
             )
             cursor += len(chunk)
-            if not remaining:
+            if not chunk:
                 break
         self.state = 'established'
         self._maybe_queue_max_stream_credit(stream_id)

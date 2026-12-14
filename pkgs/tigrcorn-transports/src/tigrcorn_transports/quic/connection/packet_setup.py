@@ -4,6 +4,38 @@ from __future__ import annotations
 from .imports import *
 
 
+def _width(value: int) -> int:
+    if not 0 <= value < 1 << 62:
+        raise ValueError("value outside QUIC varint range")
+    if value < 64:
+        return 1
+    if value < 16384:
+        return 2
+    return 4 if value < 1 << 30 else 8
+
+
+def _capacity(budget: int) -> int:
+    """Maximum length whose bytes and length prefix fit the budget."""
+    if budget <= 64:
+        return budget - 1
+    if budget <= 16385:
+        return budget - 2
+    if budget <= (1 << 30) + 3:
+        return max(16383, budget - 4)
+    return max((1 << 30) - 1, budget - 8)
+
+
+def _frame_size(frame):
+    if type(frame) is QuicCryptoFrame:
+        return 1 + _width(frame.offset) + _width(len(frame.data)) + len(frame.data)
+    if type(frame) is QuicStreamFrame:
+        return (1 + _width(frame.stream_id) + (_width(frame.offset) if frame.offset else 0)
+                + _width(len(frame.data)) + len(frame.data))
+    if type(frame) is QuicDatagramFrame:
+        return 1 + _width(len(frame.data)) + len(frame.data)
+    return len(encode_frame(frame))
+
+
 class QuicPacketSetupMixin:
     def _keys_for_initial_id(self, connection_id: bytes):
         # Only the current Initial destination ID is eligible. Retry can
@@ -30,79 +62,75 @@ class QuicPacketSetupMixin:
             connection_id = packet.destination_connection_id
         return self._keys_for_initial_id(connection_id)
 
-    def _packet_wire_size(
-        self,
-        *,
-        packet_space: str,
-        frames: list[object],
-        token: bytes | None = None,
-    ) -> int:
-        destination_connection_id = self.remote_cid or self.local_cid
-        plaintext_length = sum(len(encode_frame(frame)) for frame in frames)
-        protected_payload_length = plaintext_length + 16
-        packet_number = self._space_state(packet_space).send.to_bytes(4, 'big')
-        if packet_space == PACKET_SPACE_APPLICATION:
-            packet = QuicShortHeaderPacket(
-                destination_connection_id=destination_connection_id,
-                packet_number=packet_number,
-                payload=b'\x00' * protected_payload_length,
-                key_phase=bool(self._send_key_phase),
-            )
-            return len(packet.header_bytes()) + protected_payload_length
-        packet_type = {
-            PACKET_SPACE_INITIAL: QuicLongHeaderType.INITIAL,
-            PACKET_SPACE_HANDSHAKE: QuicLongHeaderType.HANDSHAKE,
-            PACKET_SPACE_ZERO_RTT: QuicLongHeaderType.ZERO_RTT,
-        }[packet_space]
-        packet = QuicLongHeaderPacket(
-            packet_type=packet_type,
-            version=self.version,
-            destination_connection_id=destination_connection_id,
-            source_connection_id=self.local_cid,
-            packet_number=packet_number,
-            payload=b'\x00' * protected_payload_length,
-            token=(self._retry_token if token is None else token) if packet_space == PACKET_SPACE_INITIAL else b'',
-        )
-        wire_size = len(packet.header_bytes()) + protected_payload_length
+    def _header_prefix_size(self, space, token=None):
+        destination = self.remote_cid or self.local_cid
+        if space == PACKET_SPACE_APPLICATION:
+            return 1 + len(destination)
+        size = 7 + len(destination) + len(self.local_cid)
+        if space == PACKET_SPACE_INITIAL:
+            length = len(self._retry_token if token is None else token)
+            size += _width(length) + length
+        elif space not in (PACKET_SPACE_HANDSHAKE, PACKET_SPACE_ZERO_RTT):
+            raise KeyError(space)
+        return size
+
+    def _packet_wire_size(self, *, packet_space, frames, token=None) -> int:
+        # The encoder uses a four-byte packet number and a 16-byte tag.
+        protected = 4 + 16 + sum(_frame_size(frame) for frame in frames)
+        size = self._header_prefix_size(packet_space, token) + protected
+        if packet_space != PACKET_SPACE_APPLICATION:
+            size += _width(protected)
         if packet_space == PACKET_SPACE_INITIAL and self.is_client:
-            wire_size = max(wire_size, _MIN_INITIAL_DATAGRAM_SIZE)
-        return wire_size
+            return max(size, _MIN_INITIAL_DATAGRAM_SIZE)
+        return size
 
     def _crypto_chunk_size(self, *, packet_space: str, offset: int, remaining: bytes) -> int:
+        if not remaining:
+            return 0
         budget = self._effective_send_datagram_size()
-        low, high = 0, min(len(remaining), budget)
-        # Try the complete fragment first. For a split, subtract measured
-        # header overhead and verify again at the new varint width.
-        if high:
-            size = self._packet_wire_size(
-                packet_space=packet_space,
-                frames=[QuicCryptoFrame(offset=offset, data=remaining[:high])],
-            )
-            if size <= budget:
-                return high
-            candidate = high - (size - budget)
-            if candidate > 0:
-                size = self._packet_wire_size(
-                    packet_space=packet_space,
-                    frames=[QuicCryptoFrame(offset=offset, data=remaining[:candidate])],
-                )
-                if size == budget and not (
-                    self.is_client and packet_space == PACKET_SPACE_INITIAL
-                    and budget == _MIN_INITIAL_DATAGRAM_SIZE
-                ):
-                    return candidate
-                if size <= budget:
-                    low = candidate
-        while low < high:
-            candidate = (low + high + 1) // 2
-            size = self._packet_wire_size(
-                packet_space=packet_space,
-                frames=[QuicCryptoFrame(offset=offset, data=remaining[:candidate])],
-            )
-            if size <= budget:
-                low = candidate
-            else:
-                high = candidate - 1
-        if remaining and low == 0:
-            raise ProtocolError('effective UDP payload ceiling cannot carry a QUIC CRYPTO frame')
-        return low
+        available = budget - self._header_prefix_size(packet_space)
+        if packet_space != PACKET_SPACE_APPLICATION:
+            available = _capacity(available)
+        available = _capacity(available - 4 - 16 - 1 - _width(offset))
+        if available <= 0 or (self.is_client and packet_space == PACKET_SPACE_INITIAL
+                              and budget < _MIN_INITIAL_DATAGRAM_SIZE):
+            raise ProtocolError("effective UDP payload ceiling cannot carry a QUIC CRYPTO frame")
+        return min(len(remaining), available)
+
+    def _stream_capacity(self, budget, stream_id, offset):
+        header = self._header_prefix_size(PACKET_SPACE_APPLICATION)
+        fields = 1 + _width(stream_id) + (_width(offset) if offset else 0)
+        return _capacity(budget - header - 4 - 16 - fields)
+
+    def _ensure_application_keys(self):
+        """Only the explicit non-TLS transport needs provisional 1-RTT material."""
+        if self._client_application_secret is not None:
+            return
+        if self.handshake_driver is not None:
+            raise ProtocolError("application packet protection keys are not available")
+        client = derive_secret(self.secret, b"client 1rtt")
+        server = derive_secret(self.secret, b"server 1rtt")
+        self.client_1rtt_keys = derive_quic_packet_protection_keys(client)
+        self.server_1rtt_keys = derive_quic_packet_protection_keys(server)
+        self._client_application_secret = client
+        self._server_application_secret = server
+
+    @property
+    def client_1rtt_keys(self):
+        if self._client_keys is None:
+            self._ensure_application_keys()
+        return self._client_keys
+
+    @client_1rtt_keys.setter
+    def client_1rtt_keys(self, keys):
+        self._client_keys = keys
+
+    @property
+    def server_1rtt_keys(self):
+        if self._server_keys is None:
+            self._ensure_application_keys()
+        return self._server_keys
+
+    @server_1rtt_keys.setter
+    def server_1rtt_keys(self, keys):
+        self._server_keys = keys

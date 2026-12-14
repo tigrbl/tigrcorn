@@ -278,11 +278,16 @@ class QuicConnectionBaseMixin:
         traffic_secrets = self.handshake_driver.traffic_secrets
         if traffic_secrets is None or self._application_traffic_installed:
             return
-        self._client_handshake_secret = traffic_secrets.client_handshake_secret
-        self._server_handshake_secret = traffic_secrets.server_handshake_secret
-        self.client_handshake_keys = self._derive_tls_packet_protection_keys(traffic_secrets.client_handshake_secret, stage='handshake')
-        self.server_handshake_keys = self._derive_tls_packet_protection_keys(traffic_secrets.server_handshake_secret, stage='handshake')
-        if traffic_secrets.client_early_secret is not None:
+        client = traffic_secrets.client_handshake_secret
+        server = traffic_secrets.server_handshake_secret
+        if (not self._handshake_traffic_installed or client != self._client_handshake_secret
+                or server != self._server_handshake_secret):
+            self.client_handshake_keys = self._derive_tls_packet_protection_keys(client, stage='handshake')
+            self.server_handshake_keys = self._derive_tls_packet_protection_keys(server, stage='handshake')
+            self._client_handshake_secret, self._server_handshake_secret = client, server
+            self._handshake_traffic_installed = True
+        if traffic_secrets.client_early_secret is not None and (
+                self.client_0rtt_keys is None or self.client_0rtt_keys.secret != traffic_secrets.client_early_secret):
             self.client_0rtt_keys = self._derive_tls_packet_protection_keys(traffic_secrets.client_early_secret, stage='0rtt')
         self._client_application_secret = traffic_secrets.client_application_secret
         self._server_application_secret = traffic_secrets.server_application_secret
@@ -371,6 +376,7 @@ class QuicConnectionBaseMixin:
         return self.client_0rtt_keys
 
     def _promote_key_update(self) -> None:
+        self._ensure_application_keys()
         hash_name = self._tls_hash_name()
         self._client_application_secret = update_quic_secret(self._client_application_secret, hash_name=hash_name)
         self._server_application_secret = update_quic_secret(self._server_application_secret, hash_name=hash_name)
