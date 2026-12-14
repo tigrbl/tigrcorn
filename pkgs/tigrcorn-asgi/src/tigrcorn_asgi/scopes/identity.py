@@ -1,15 +1,23 @@
 """Projection of connection and request identities assigned by protocol owners."""
 
-try:
-    from tigr_asgi_contract.transport_identity import BoundConnection
-except ImportError:  # Published v1 contracts support the plain payload.
-    BoundConnection = None
+from functools import cache
+
+
+@cache
+def _connection_type():
+    """Load the optional Python contract only for a real connection."""
+    try:
+        from tigr_asgi_contract.transport_identity import BoundConnection
+    except ImportError:  # Older contracts support only the plain v1 mapping.
+        return None
+    return BoundConnection
 
 
 def bind_connection(connection_id):
-    if BoundConnection is None or not connection_id:
+    if not connection_id:
         return connection_id
-    return BoundConnection(connection_id)
+    factory = _connection_type()
+    return factory(connection_id) if factory is not None else connection_id
 
 
 TRANSPORT_IDENTITY_EXTENSION = "tigr.transport_identity"
@@ -24,7 +32,7 @@ def transport_identity(
 ) -> dict:
     if connection_id is None:
         return {}
-    if type(connection_id) is BoundConnection:
+    if not isinstance(connection_id, str) and type(connection_id) is _connection_type():
         if request_id is not None and transport_session_id is None:
             return {TRANSPORT_IDENTITY_EXTENSION: connection_id.request(request_id, http_stream_id)}
         connection_id = connection_id.connection_id
