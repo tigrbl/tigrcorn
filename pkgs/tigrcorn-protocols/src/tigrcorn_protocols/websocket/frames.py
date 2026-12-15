@@ -26,8 +26,19 @@ class Frame:
     rsv1: bool = False
 
 
+try:
+    from websockets.speedups import apply_mask as _native_mask
+except ImportError:
+    _native_mask = None
+
+
 def _mask_payload(mask_key: bytes, payload: bytes) -> bytes:
-    return bytes(b ^ mask_key[i % 4] for i, b in enumerate(payload))
+    if _native_mask is not None:
+        return _native_mask(payload, mask_key)
+    # Keep the dependency-free path in native integer operations too.
+    size = len(payload)
+    mask = (mask_key * ((size + 3) // 4))[:size]
+    return (int.from_bytes(payload, "little") ^ int.from_bytes(mask, "little")).to_bytes(size, "little")
 
 
 def validate_close_code(code: int) -> None:
