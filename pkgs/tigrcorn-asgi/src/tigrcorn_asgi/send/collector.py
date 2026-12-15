@@ -124,7 +124,8 @@ class HTTPResponseCollector:
         if message_type == "http.response.body":
             if (message.get("more_body") and self.start_stream is not None
                     and self.status is not None and not self.complete
-                    and self._body_channel is None and not self.expects_trailers):
+                    and self._body_channel is None and not self.expects_trailers
+                    and not any(name.lower() == b"trailer" for name, _ in self.headers)):
                 self.live_send = await self.start_stream(self)
                 await self.live_send(message)
                 return
@@ -155,6 +156,8 @@ class HTTPResponseCollector:
         if self.status is not None:
             raise ASGIProtocolError("http.response.start sent more than once")
         self.status = status
+        if message.get("tigrcorn.buffer_response"):
+            self.start_stream = None
         self.expects_trailers = bool(message.get("trailers"))
         self.headers = headers
 

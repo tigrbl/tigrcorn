@@ -42,9 +42,10 @@ class LiveHTTPMixin:
                     done.result()
 
             task.add_done_callback(release)
-        for part in state.body_parts:
+        last = len(state.body_parts) - 1 if state.ready else -1
+        for index, part in enumerate(state.body_parts):
             session.quic.flow.retain_input(sid, len(part))
-            await receive.put_body(part, more_body=True)
+            await receive.put_body(part, more_body=index != last)
         state.body_parts.clear()
         if state.ready:
             if state.trailers:
