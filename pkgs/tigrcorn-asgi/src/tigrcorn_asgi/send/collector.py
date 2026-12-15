@@ -189,6 +189,8 @@ class HTTPResponseCollector:
             self.body_length = len(chunk)
             self._body_digest = None
             self.complete = True
+            if self.disconnect_waiter is not None:
+                self.disconnect_waiter.set()
             return
         self._record_body_chunk(chunk)
         should_spool = self.has_spooled_body() or (self.spool_threshold > 0 and self.body_length > self.spool_threshold)
@@ -199,8 +201,8 @@ class HTTPResponseCollector:
                 self._spool_handle.write(chunk)
         else:
             self.body_parts.append(chunk)
-        self.complete = not bool(message.get("more_body", False))
-        if self.disconnect_waiter is not None and self.complete and not self.expects_trailers:
+        self.complete = not self.expects_trailers and not message.get("more_body", False)
+        if self.disconnect_waiter is not None and self.complete:
             self.disconnect_waiter.set()
 
     def _handle_response_file(self, message: dict) -> None:

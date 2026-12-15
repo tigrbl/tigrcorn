@@ -47,6 +47,9 @@ def test_handshake_driver_integrates_with_connection_crypto_frames():
     assert any(event.kind == 'handshake_complete' for event in server_events)
     assert client.address_validated
     assert server.address_validated
+    # No explicit Handshake ACK was sent. Do not keep probing this space.
+    assert not server.recovery.spaces["handshake"].outstanding
+    assert server.recovery.spaces["handshake"].oldest_in_flight() is None
 
 @pytest.mark.asyncio
 async def test_http3_runtime_applies_anti_amplification_limit():

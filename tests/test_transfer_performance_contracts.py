@@ -83,7 +83,9 @@ def test_single_body_reuse_obeys_limit_and_explicit_buffer_policy():
             await output({"type": "http.response.start", "status": 200,
                           "tigr.http.response.buffer": explicit})
             data = bytes(range(16))
+            output.disconnect_waiter = asyncio.Event()
             await output({"type": "http.response.body", "body": data})
+            assert output.disconnect_waiter.is_set()
             assert output.has_spooled_body() == (explicit or limit < len(data))
             if not output.has_spooled_body():
                 assert output.body_parts[0] is data
