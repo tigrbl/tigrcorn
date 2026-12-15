@@ -183,6 +183,7 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
             extensions['tigrcorn.http.request_trailers'] = {}
         extensions['tigrcorn.http.response.file'] = {'protocol': 'http/3', 'streaming': True, 'sendfile': False}
         extensions['http.response.pathsend'] = {}
+        extensions["tigr.http.response.buffer"] = {}
         authority = header_map.get(b':authority')
         if self.config.allowed_server_names and not authority_allowed(authority, self.config.allowed_server_names):
             self._release_stream_work_lease(session, stream_id)

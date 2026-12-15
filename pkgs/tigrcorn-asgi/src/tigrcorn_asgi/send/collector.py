@@ -155,8 +155,11 @@ class HTTPResponseCollector:
             return
         if self.status is not None:
             raise ASGIProtocolError("http.response.start sent more than once")
+        buffer = message.get("tigr.http.response.buffer", False)
+        if type(buffer) is not bool:
+            raise ASGIProtocolError("tigr.http.response.buffer must be boolean")
         self.status = status
-        if message.get("tigrcorn.buffer_response"):
+        if buffer:
             self.start_stream = None
         self.expects_trailers = bool(message.get("trailers"))
         self.headers = headers

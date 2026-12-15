@@ -281,6 +281,7 @@ class _TigrCornServerHTTP11Mixin:
             "sendfile": True,
         }
         extensions["http.response.pathsend"] = {}
+        extensions["tigr.http.response.buffer"] = {}
         return extensions
 
     @staticmethod

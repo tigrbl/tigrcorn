@@ -29,6 +29,7 @@ class HTTP2RequestsMixin:
             extensions["http.response.push"] = {}
         extensions['tigrcorn.http.response.file'] = {'protocol': 'http/2', 'streaming': True, 'sendfile': False}
         extensions['http.response.pathsend'] = {}
+        extensions["tigr.http.response.buffer"] = {}
         scope = build_http_scope(request, client=self.client, server=self.server, scheme=self.scheme, extensions=extensions, root_path=self.config.proxy.root_path, proxy=self.config.proxy)
         receive = HTTPRequestReceive(request.body, trailers=request_trailers, trailer_policy=self.config.http.trailer_policy)
         async def start_stream(response):
@@ -159,6 +160,7 @@ class HTTP2RequestsMixin:
             extensions["http.response.push"] = {}
         extensions['tigrcorn.http.response.file'] = {'protocol': 'http/2', 'streaming': True, 'sendfile': False}
         extensions['http.response.pathsend'] = {}
+        extensions["tigr.http.response.buffer"] = {}
         scope = build_http_scope(
             request,
             client=self.client,

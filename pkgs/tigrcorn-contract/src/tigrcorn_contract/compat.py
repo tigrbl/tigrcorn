@@ -14,10 +14,12 @@ HTTPFeatureKind = Literal[
     "early-hints",
     "proxy-normalization",
     "static-delivery",
+    "response-buffer",
     "trailers",
 ]
 
 _HTTP_FEATURE_EVENTS = {
+    "response-buffer": ("http.response.start", "http.response.body"),
     "alt-svc": ("http.response.start",),
     "content-coding": ("http.response.start", "http.response.body"),
     "early-hints": ("http.response.start",),
@@ -102,6 +104,8 @@ def http_feature_contract_map(
     normalized = feature.strip().lower().replace("_", "-")
     if normalized not in _HTTP_FEATURE_EVENTS:
         raise ProtocolError(f"unsupported HTTP contract feature map: {feature!r}")
+    if normalized == "response-buffer":
+        asgi_extensions = ("tigr.http.response.buffer",)
     return HTTPFeatureContractMap(
         feature=normalized,  # type: ignore[arg-type]
         contract_events=_HTTP_FEATURE_EVENTS[normalized],
