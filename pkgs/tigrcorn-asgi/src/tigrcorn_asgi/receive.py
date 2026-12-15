@@ -125,6 +125,7 @@ class HTTPStreamingRequestReceive:
         self._reader = reader
         self._remaining = content_length
         self._chunked = chunked
+        self._chunk_left = 0
         self._max_body_size = max_body_size
         self._max_chunk_size = max_chunk_size
         self._expect_continue = expect_continue
@@ -159,7 +160,7 @@ class HTTPStreamingRequestReceive:
             return http_request(b'', False)
         amount = min(self._remaining, self._max_chunk_size)
         self._check_body_size(amount)
-        data = await self._readexactly(amount)
+        data = await self._read_some(amount)
         self._remaining -= len(data)
         self._total_read += len(data)
         more_body = self._remaining > 0
@@ -189,6 +190,13 @@ class HTTPStreamingRequestReceive:
         except asyncio.IncompleteReadError as exc:
             raise ProtocolError('unexpected EOF while reading HTTP/1.1 body') from exc
 
+    async def _read_some(self, amount: int) -> bytes:
+        read = getattr(self._reader, "read", None)
+        data = await read(amount) if read else await self._readexactly(amount)
+        if not data:
+            raise ProtocolError("unexpected EOF while reading HTTP/1.1 body")
+        return data
+
     async def _readexactly(self, amount: int) -> bytes:
         try:
             return await self._reader.readexactly(amount)
@@ -214,6 +222,8 @@ class HTTPStreamingRequestReceive:
             trailers.append((normalized_name, normalized_value))
 
     async def _next_chunked_event(self) -> Message:
+        if self._chunk_left:
+            return await self._read_slice()
         line = await self._read_line()
         size_token = line[:-2].split(b';', 1)[0].strip()
         try:
@@ -228,11 +238,18 @@ class HTTPStreamingRequestReceive:
             self._sent_final = True
             return http_request(b'', False)
         self._check_body_size(size)
-        data = await self._readexactly(size)
+        self._chunk_left = size
+        return await self._read_slice()
+
+    async def _read_slice(self) -> Message:
+        data = await self._read_some(min(self._chunk_left, self._max_chunk_size))
+        self._chunk_left -= len(data)
+        self._total_read += len(data)
+        if self._chunk_left:
+            return http_request(data, True)
         terminator = await self._readexactly(2)
         if terminator != b'\r\n':
             raise ProtocolError('invalid chunk terminator')
-        self._total_read += size
         return http_request(data, True)
 
 

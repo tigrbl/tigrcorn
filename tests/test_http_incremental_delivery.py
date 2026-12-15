@@ -34,3 +34,18 @@ async def test_first_chunk_visible_before_producer_returns():
         writer.close()
         await writer.wait_closed()
         await server.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("chunked", [True, False])
+async def test_input_arrives_before_wire_chunk_is_complete(chunked):
+    from tigrcorn_asgi.receive import HTTPStreamingRequestReceive
+    r = asyncio.StreamReader()
+    r.feed_data(b"8\r\nab" if chunked else b"ab")
+    receive = HTTPStreamingRequestReceive(reader=r, content_length=None if chunked else 8,
+        chunked=chunked, max_body_size=20, max_chunk_size=3)
+    assert (await asyncio.wait_for(receive(),1))["body"] == b"ab"
+    r.feed_data(b"cdefgh\r\n0\r\n\r\n" if chunked else b"cdefgh")
+    assert (await receive())["body"] == b"cde"
+    assert (await receive())["body"] == b"fgh"
+    assert receive.body_complete or not (await receive())["more_body"]
