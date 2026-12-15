@@ -1,0 +1,72 @@
+name: Tigrcorn native wheels
+on:
+  pull_request:
+    paths:
+      - native/tigrcorn-native/**
+      - .github/workflows/publish-native.yml
+  workflow_dispatch:
+    inputs:
+      reviewed_commit:
+        description: Full reviewed master commit to publish
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022]
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff
+        with:
+          enable-cache: false
+      - run: cargo test --manifest-path native/tigrcorn-native/Cargo.toml --release --locked
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b
+        with:
+          maturin-version: v1.16.0
+          manylinux: auto
+          args: --release --locked --manifest-path native/tigrcorn-native/Cargo.toml --out dist
+      - if: matrix.os == 'ubuntu-24.04'
+        run: uvx maturin==1.16.0 sdist --manifest-path native/tigrcorn-native/Cargo.toml --out dist
+      - name: Check the installed wheel against both wire backends
+        shell: bash
+        run: |
+          for backend in python rust; do
+            TIGRCORN_WIRE_BACKEND="$backend" uv run --locked --isolated --python 3.12 --with dist/*.whl python -m pytest tests/test_quic_setup_cost.py -k wire -q
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && github.sha == inputs.reviewed_commit
+    runs-on: ubuntu-latest
+    environment: pypi-tigrcorn-native
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: dist
+      - uses: cobycloud/actions/actions/pypi-publish@0d4599186861a2e4205ac655e5a06de3cd35dc2c
+        with:
+          publish-mode: trusted
+          packages-dir: dist
+          repository-url: https://upload.pypi.org/legacy/
