@@ -39,3 +39,25 @@ def test_body_eof_waits_for_response_and_cancelled_watcher_can_retry():
             assert (await asyncio.wait_for(watcher, 1))["type"] == "http.disconnect"
 
     asyncio.run(scenario())
+
+
+def test_pto_tracks_reordered_sends_ack_loss_and_reactivation():
+    from tigrcorn_transports.quic.recovery.core import QuicLossRecovery
+
+    recovery = QuicLossRecovery()
+    space = recovery.spaces["application"]
+    recovery.on_packet_sent(0, 100, sent_time=0, ack_eliciting=False)
+    recovery.on_packet_sent(1, 100, sent_time=2)
+    recovery.on_packet_sent(2, 100, sent_time=1)
+    assert space.oldest_in_flight() == 1
+    recovery.deactivate_packet(2)
+    assert space.oldest_in_flight() == 2
+    recovery.activate_packet(2, sent_time=3)
+    recovery.on_ack_received([1], now=3.01)
+    assert space.oldest_in_flight() == 3
+    for i in range(100):
+        recovery.activate_packet(2, sent_time=4 + i)
+    assert space.oldest_in_flight() == 103
+    recovery.discard_space("application")
+    assert recovery.next_pto_deadline() is None
+    assert not recovery.pto_candidates()
