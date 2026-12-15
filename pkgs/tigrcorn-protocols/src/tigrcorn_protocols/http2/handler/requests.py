@@ -45,6 +45,7 @@ class HTTP2RequestsMixin:
             return write
 
         collector = HTTPResponseCollector(
+            single_body_limit=1024 * 1024,
             start_stream=start_stream if progressive and request.method != "HEAD" else None
         )
 

@@ -72,3 +72,24 @@ def test_ack_of_older_packet_does_not_declare_tail_lost():
     recovery.on_ack_received([1], now=1.2)
     assert recovery.detect_lost_packets(now=30) == []
     assert recovery.next_pto_deadline(now=30) == 0
+
+
+def test_single_body_reuse_obeys_limit_and_explicit_buffer_policy():
+    from tigrcorn_asgi.send import HTTPResponseCollector
+
+    async def collect(limit, explicit):
+        output = HTTPResponseCollector(spool_threshold=4, single_body_limit=limit)
+        try:
+            await output({"type": "http.response.start", "status": 200,
+                          "tigr.http.response.buffer": explicit})
+            data = bytes(range(16))
+            await output({"type": "http.response.body", "body": data})
+            assert output.has_spooled_body() == (explicit or limit < len(data))
+            if not output.has_spooled_body():
+                assert output.body_parts[0] is data
+            return output.generated_entity_tag()
+        finally:
+            output.cleanup()
+
+    assert asyncio.run(collect(16, False)) == asyncio.run(collect(15, False))
+    assert asyncio.run(collect(16, False)) == asyncio.run(collect(16, True))
