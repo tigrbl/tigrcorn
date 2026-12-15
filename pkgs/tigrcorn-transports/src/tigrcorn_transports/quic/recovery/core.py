@@ -281,7 +281,9 @@ class QuicLossRecovery(QuicRecoveryCongestionMixin):
             space_lost_records: list[PacketRecord] = []
             earliest_loss_time: float | None = None
             for packet_number, record in sorted(space.outstanding.items()):
-                if not record.in_flight:
+                # A later packet must have been acknowledged for loss
+                # detection. Tail packets are covered by probe timeouts.
+                if packet_number >= space.largest_acked or not record.in_flight:
                     continue
                 packet_threshold_lost = packet_number <= (space.largest_acked - _PACKET_THRESHOLD)
                 time_threshold_lost = record.sent_time <= (at - loss_delay)

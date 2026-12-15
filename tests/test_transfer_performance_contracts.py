@@ -61,3 +61,14 @@ def test_pto_tracks_reordered_sends_ack_loss_and_reactivation():
     recovery.discard_space("application")
     assert recovery.next_pto_deadline() is None
     assert not recovery.pto_candidates()
+
+
+def test_ack_of_older_packet_does_not_declare_tail_lost():
+    from tigrcorn_transports.quic.recovery.core import QuicLossRecovery
+
+    recovery = QuicLossRecovery()
+    recovery.on_packet_sent(1, 100, sent_time=1)
+    recovery.on_packet_sent(2, 100, sent_time=1.1)
+    recovery.on_ack_received([1], now=1.2)
+    assert recovery.detect_lost_packets(now=30) == []
+    assert recovery.next_pto_deadline(now=30) == 0
