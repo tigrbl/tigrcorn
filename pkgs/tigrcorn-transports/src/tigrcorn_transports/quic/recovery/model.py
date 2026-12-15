@@ -52,6 +52,9 @@ class LossSpace:
             if record is not None and record.in_flight and record.ack_eliciting and record.sent_time == timestamp:
                 return timestamp
             heappop(self._pto)
+            if not self._pto and record is not None and record.in_flight and record.ack_eliciting:
+                # Recovery clocks can retime a packet in place.
+                self._rebuild_pto()
         return None
 
 

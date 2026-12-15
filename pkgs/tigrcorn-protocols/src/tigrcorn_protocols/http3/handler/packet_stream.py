@@ -135,6 +135,7 @@ class HTTP3PacketStreamMixin:
                 # belong to its existing input queue. CONNECT has its own lanes.
                 if event.stream_id in session.http_inputs and not request_state.blocked_header_sections:
                     await self._feed_http_request(session, request_state, endpoint)
+                    outbound.extend(await self._respond_ready_requests(session, endpoint))
                     return False
                 header_map: dict[bytes, bytes] | None = None
                 if request_state.received_initial_headers:

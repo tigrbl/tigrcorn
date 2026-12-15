@@ -194,6 +194,7 @@ class QuicConnectionReceiveMixin:
                         self.address_validated = True
                         self.recovery.discard_space(PACKET_SPACE_INITIAL)
                         if not self.is_client and not self._handshake_done_sent:
+                            self.recovery.discard_space(PACKET_SPACE_HANDSHAKE)
                             self._pending_handshake_datagrams.append(self.handshake_done())
                         if not was_complete:
                             events.append(QuicEvent(kind='handshake_complete', packet_number=packet_number, packet_space=packet_space))
