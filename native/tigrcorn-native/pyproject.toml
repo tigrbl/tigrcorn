@@ -7,3 +7,7 @@ name = "tigrcorn-native"
 version = "0.1.0"
 requires-python = ">=3.11,<3.16"
 description = "Optional Tigrcorn QUIC and HTTP/3 wire primitives"
+readme = "README.md"
+
+[project.urls]
+Repository = "https://github.com/tigrbl/tigrcorn/tree/master/native/tigrcorn-native"
