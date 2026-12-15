@@ -183,3 +183,22 @@ class HTTP3HandlerErrorMappingTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_data_is_visible_before_frame_completion():
+    core = HTTP3ConnectionCore(role="server")
+    headers = encode_field_section([(b":method",b"POST"), (b":path", b"/"), (b":scheme",b"https")])
+    data = encode_frame(FRAME_DATA, b"firstlast")
+    state = core.receive_stream_data(0, encode_frame(FRAME_HEADERS, headers) + data[:-4])
+    assert state.body == b"first"
+    assert not state.ready
+    state.body_parts.clear()
+    core.receive_stream_data(0, data[-4:], fin=True)
+    assert state.body == b"last" and state.ready
+
+
+def test_incomplete_data_frame_is_rejected_at_fin():
+    core = HTTP3ConnectionCore(role="server")
+    headers = encode_field_section([(b":method",b"POST"), (b":path", b"/"), (b":scheme",b"https")])
+    with unittest.TestCase().assertRaises(HTTP3StreamError):
+        core.receive_stream_data(0, encode_frame(FRAME_HEADERS, headers) + encode_frame(FRAME_DATA, b"ab")[:-1], fin=True)

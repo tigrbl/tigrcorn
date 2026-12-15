@@ -3,6 +3,8 @@ from __future__ import annotations
 from tigrcorn_asgi.scopes.identity import bind_connection, stream_request_id, transport_identity
 
 from .imports import *
+from tigrcorn_asgi.receive import HTTP2QueuedRequestReceive
+from .webtransport_stream_flow import _wait_for_outbound_capacity, _OUTBOUND_MAX_PENDING_DATAGRAMS
 
 class HTTP3RequestsMixin:
     def _admit_stream_work(self, session: HTTP3Session, stream_id: int) -> bool:
@@ -53,6 +55,58 @@ class HTTP3RequestsMixin:
             expect_continue=False,
             websocket_upgrade=False,
         )
+    async def _feed_http_request(self, session, state, endpoint):
+        """Packet processing only publishes data. User code runs outside the lock."""
+        sid = state.stream_id
+        receive = session.http_inputs.get(sid)
+        if receive is None:
+            if sid in session.responded_streams:
+                state.body_parts.clear()
+                return
+
+            async def consumed(size):
+                async with session.lock.normal():
+                    session.quic.flow.release_input(sid, size)
+                    session.quic._maybe_queue_receive_credit(sid)
+                    packets = session.quic.take_pending_datagrams()
+                    if packets:
+                        self._queue_session_outbound_locked(session, packets, endpoint)
+
+            receive = HTTP2QueuedRequestReceive(on_body_consumed=consumed)
+            session.http_inputs[sid] = receive
+            session.responded_streams.add(sid)
+            task = asyncio.create_task(self._run_http_request(session, state, endpoint))
+            session.http_tasks[sid] = task
+
+            def release(done):
+                session.http_inputs.pop(sid, None)
+                session.http_tasks.pop(sid, None)
+                session.quic.flow.release_input(sid)
+                if not done.cancelled():
+                    done.result()
+
+            task.add_done_callback(release)
+        for part in state.body_parts:
+            session.quic.flow.retain_input(sid, len(part))
+            await receive.put_body(part, more_body=True)
+        state.body_parts.clear()
+        if state.ready:
+            if state.trailers:
+                await receive.put_trailers(apply_request_trailer_policy(state.trailers, self.config.http.trailer_policy))
+            await receive.finish_body()
+
+    async def _run_http_request(self, session, state, endpoint):
+        sid = state.stream_id
+        try:
+            packets = await self._invoke_http_app(session, sid, state, endpoint)
+            async with session.lock.normal():
+                if packets and self.sessions.get(session.addr) is session:
+                    self._queue_session_outbound_locked(session, packets, endpoint)
+        except Exception:
+            async with session.lock.normal():
+                if self.sessions.get(session.addr) is session:
+                    self._queue_session_outbound_locked(session, [session.quic.reset_stream(sid, 0x102)], endpoint)
+
     async def _respond_ready_requests(self, session: HTTP3Session, endpoint: UDPEndpoint) -> list[bytes]:
         outbound: list[bytes] = []
         for request in list(session.h3.requests.values()):
@@ -72,8 +126,11 @@ class HTTP3RequestsMixin:
                 ))
                 if not request_state.ended:
                     outbound.append(session.quic.stop_sending(stream_id, H3_NO_ERROR))
-            elif request_state.ready:
-                outbound.extend(await self._invoke_http_app(session, stream_id, request_state, endpoint))
+            elif (request_state.received_initial_headers and not request_state.abandoned
+                  and not request_state.blocked_header_sections
+                  and dict(request_state.headers).get(b":method") != b"CONNECT"):
+                await self._feed_http_request(session, request_state, endpoint)
+                continue
             else:
                 continue
             session.responded_streams.add(stream_id)
@@ -202,8 +259,48 @@ class HTTP3RequestsMixin:
                 end_stream=True,
             )
         scope = build_http_scope(request, client=client, server=server, scheme=scheme, extensions=extensions, root_path=self.config.proxy.root_path, proxy=self.config.proxy)
-        receive = HTTPRequestReceive(request.body, trailers=request_trailers, trailer_policy=self.config.http.trailer_policy)
-        send = HTTPResponseCollector()
+        receive = session.http_inputs.get(stream_id)
+        if receive is None:
+            receive = HTTPRequestReceive(request.body, trailers=request_trailers, trailer_policy=self.config.http.trailer_policy)
+
+        async def start_stream(response):
+            async with session.lock.normal():
+                for status, fields in [*response.informational_responses, (response.status, response.headers)]:
+                    packets = self._build_http3_response_datagrams_locked(
+                        session, stream_id, status, fields, b"", end_stream=False)
+                    self._queue_session_outbound_locked(session, packets, endpoint)
+
+            async def write(message):
+                if message["type"] != "http.response.body":
+                    raise ProtocolError("expected response body")
+                body = message.get("body", b"")
+                offset = 0
+                while True:
+                    if not await _wait_for_outbound_capacity(
+                        self, session, endpoint, max_pending=_OUTBOUND_MAX_PENDING_DATAGRAMS
+                    ):
+                        raise ConnectionError("HTTP/3 session closed")
+                    async with session.lock.normal():
+                        flow = session.quic.flow
+                        flow.ensure_stream(stream_id)
+                        credit = min(flow.connection_window - flow.connection_bytes_sent,
+                                     flow.window_for_stream(stream_id) - flow.stream_bytes_sent[stream_id])
+                        size = min(len(body) - offset, 8192, max(credit - 3, 0))
+                        if size or offset == len(body):
+                            data = body[offset:offset+size]
+                            offset += size
+                            packets = self._build_http3_data_datagrams_locked(
+                                session, stream_id, data,
+                                end_stream=offset == len(body) and not message.get("more_body"))
+                            self._queue_session_outbound_locked(session, packets, endpoint)
+                            if offset == len(body):
+                                return
+                    await asyncio.sleep(0 if size else 0.001)
+            return write
+
+        send = HTTPResponseCollector(
+            start_stream=start_stream if stream_id in session.http_inputs and request.method != "HEAD" else None
+        )
         status = 500
         try:
             try:
@@ -211,6 +308,11 @@ class HTTP3RequestsMixin:
                 send.finalize()
                 assert send.status is not None
                 status = send.status
+                if send.live_send is not None:
+                    self.access_logger.log_http(client, request.method, request.path, status, "HTTP/3")
+                    if self.metrics is not None:
+                        self.metrics.http3_request_served()
+                    return []
                 headers = list(send.headers)
                 trailers = list(send.trailers)
                 informational = list(send.informational_responses)
@@ -279,6 +381,8 @@ class HTTP3RequestsMixin:
                     if processed.head_response:
                         trailers = []
             except Exception:
+                if send.live_send is not None:
+                    raise
                 send.cleanup()
                 status, headers, body, trailers = 500, [(b'content-type', b'text/plain')], b'internal server error', []
                 informational = []

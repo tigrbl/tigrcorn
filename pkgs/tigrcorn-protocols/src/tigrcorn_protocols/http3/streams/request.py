@@ -77,6 +77,7 @@ class HTTP3RequestStream:
     role: str | None = None
     parse_buffer_limit: int = DEFAULT_HTTP3_REQUEST_PARSE_BUFFER_LIMIT
     max_body_size: int | None = None
+    remaining_data: int = 0
 
     def encode_request(self, headers: list[tuple[bytes, bytes]], body: bytes = b'') -> bytes:
         raw = bytearray()
@@ -258,7 +259,8 @@ class HTTP3RequestStream:
                 error_code=H3_MESSAGE_ERROR,
                 stream_id=self.state.stream_id,
             )
-        self.state.body_parts.append(payload)
+        if payload:
+            self.state.body_parts.append(payload)
         return False
 
     def _handle_push_promise_frame(self, payload: bytes) -> bool:
@@ -287,12 +289,26 @@ class HTTP3RequestStream:
         offset = 0
         data = bytes(self.state.parse_buffer)
         while offset < len(data):
-            try:
-                frame, next_offset = decode_frame(data, offset)
-            except ProtocolError:
-                break
-            offset = next_offset
-            blocked = self._handle_frame(frame.frame_type, frame.payload)
+            # DATA may span a whole object. Only field sections and control
+            # frames need complete frame decoding before dispatch.
+            if not self.remaining_data:
+                try:
+                    kind, pos = decode_quic_varint(data, offset)
+                    if kind == FRAME_DATA:
+                        self.remaining_data, offset = decode_quic_varint(data, pos)
+                    else:
+                        frame, offset = decode_frame(data, offset)
+                except (ValueError, ProtocolError):
+                    break
+            else:
+                kind = FRAME_DATA
+            if kind == FRAME_DATA:
+                end = min(len(data), offset + self.remaining_data)
+                self.remaining_data -= end - offset
+                blocked = self._handle_data_frame(data[offset:end])
+                offset = end
+            else:
+                blocked = self._handle_frame(frame.frame_type, frame.payload)
             if self.state.body_too_large:
                 self.state.body_parts.clear()
                 self.abandon()
@@ -309,7 +325,7 @@ class HTTP3RequestStream:
             return
         if self.state.blocked_header_sections:
             return
-        if self.state.parse_buffer:
+        if self.state.parse_buffer or self.remaining_data:
             raise HTTP3StreamError(
                 'request stream ended with incomplete frame',
                 error_code=H3_REQUEST_INCOMPLETE,

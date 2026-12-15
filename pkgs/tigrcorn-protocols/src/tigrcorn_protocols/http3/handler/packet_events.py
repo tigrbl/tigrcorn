@@ -98,6 +98,9 @@ class HTTP3PacketEventsMixin:
                 if await self._process_stream_event(session, event, endpoint, outbound):
                     break
             elif event.kind == "reset_stream" and event.stream_id is not None:
+                task = session.http_tasks.get(event.stream_id)
+                if task is not None:
+                    task.cancel()
                 self._reap_admission_streams(session)
                 if "http3" in self.listener.enabled_protocols:
                     websocket = session.websocket_sessions.get(event.stream_id)
@@ -147,6 +150,9 @@ class HTTP3PacketEventsMixin:
                         session.h3.abandon_stream(event.stream_id)
                     outbound.extend(self._flush_qpack_streams(session))
             elif event.kind == "stop_sending" and event.stream_id is not None:
+                task = session.http_tasks.get(event.stream_id)
+                if task is not None:
+                    task.cancel()
                 if (
                     "http3" in self.listener.enabled_protocols
                     and event.stream_id in session.webtransport_sessions

@@ -76,6 +76,9 @@ class HTTP3PacketStreamMixin:
                     self.metrics.http3_goaway_observed()
             except HTTP3StreamError as exc:
                 if exc.stream_id is not None:
+                    task = session.http_tasks.get(exc.stream_id)
+                    if task is not None:
+                        task.cancel()
                     session.h3.abandon_stream(exc.stream_id)
                 outbound.extend(self._flush_qpack_streams(session))
                 if exc.stream_id is not None:
@@ -234,19 +237,13 @@ class HTTP3PacketStreamMixin:
                     await self._drain_webtransport_request_body_locked(
                         session, event.stream_id, request_state
                     )
-                elif (
-                    request_state.ready
-                    and event.stream_id not in session.responded_streams
-                ):
-                    outbound.extend(
-                        await self._invoke_http_app(
-                            session,
-                            event.stream_id,
-                            request_state,
-                            endpoint,
-                        )
-                    )
-                    session.responded_streams.add(event.stream_id)
+                elif header_map is not None and not request_state.blocked_header_sections:
+                    await self._feed_http_request(session, request_state, endpoint)
+            elif request_state is not None and request_state.body_too_large:
+                task = session.http_tasks.get(event.stream_id)
+                if task is not None:
+                    task.cancel()
+                    session.responded_streams.discard(event.stream_id)
             outbound.extend(
                 await self._respond_ready_requests(session, endpoint)
             )
