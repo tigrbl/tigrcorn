@@ -56,6 +56,7 @@ class HTTP2RequestsMixin:
                 return
             await collector(message)
 
+        receive.response = collector
         send.bind_tigr_correlation = collector.bind_tigr_correlation
         status = 500
         cleanup: object | None = None
@@ -179,6 +180,7 @@ class HTTP2RequestsMixin:
             trailer_policy=self.config.http.trailer_policy,
             on_body_consumed=body_consumed,
         )
+        receive.response = receive
         state.request_receive = receive
         for part in state.body_parts:
             await receive.put_body(part, more_body=True)
@@ -234,7 +236,9 @@ class HTTP2RequestsMixin:
                 more_body = bool(message.get("more_body", False))
                 await self._send_stream_data(stream_id, body, end_stream=not more_body)
                 if not more_body:
-                    response_complete = True
+                    response_complete = receive.complete = True
+                    if receive.disconnect_waiter is not None:
+                        receive.disconnect_waiter.set()
                 return
             raise ProtocolError(f"unsupported HTTP/2 ASGI send message: {message_type!r}")
 
@@ -261,6 +265,7 @@ class HTTP2RequestsMixin:
                 state.mark_reset_sent()
             return 500
         finally:
+            receive.response = None
             if state.request_receive is receive:
                 state.request_receive = None
 

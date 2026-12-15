@@ -40,6 +40,7 @@ class HTTPResponseCollector:
     body_parts: list[bytes] = field(default_factory=list)
     trailers: list[tuple[bytes, bytes]] = field(default_factory=list)
     complete: bool = False
+    disconnect_waiter: object | None = field(default=None, init=False, repr=False)
     informational_responses: list[tuple[int, list[tuple[bytes, bytes]]]] = field(default_factory=list)
     body_segments: list[BodySegment] = field(default_factory=list)
     uses_streamed_body: bool = False
@@ -120,6 +121,8 @@ class HTTPResponseCollector:
                 raise ASGIProtocolError("expected live response body")
             await self.live_send(message)
             self.complete = not (message.get("more_body") or message.get("more_trailers"))
+            if self.disconnect_waiter is not None and self.complete:
+                self.disconnect_waiter.set()
             return
         if message_type == "http.response.body":
             if (message.get("more_body") and self.start_stream is not None
@@ -181,6 +184,8 @@ class HTTPResponseCollector:
         else:
             self.body_parts.append(chunk)
         self.complete = not bool(message.get("more_body", False))
+        if self.disconnect_waiter is not None and self.complete and not self.expects_trailers:
+            self.disconnect_waiter.set()
 
     def _handle_response_file(self, message: dict) -> None:
         if self.status is None:
@@ -193,6 +198,8 @@ class HTTPResponseCollector:
         self.uses_streamed_body = True
         self.body_segments.extend(normalize_response_file_segments(message.get("segments")))
         self.complete = not bool(message.get("more_body", False))
+        if self.disconnect_waiter is not None and self.complete and not self.expects_trailers:
+            self.disconnect_waiter.set()
 
     def _handle_response_pathsend(self, message: dict) -> None:
         if self.status is None:
@@ -205,12 +212,16 @@ class HTTPResponseCollector:
         self.uses_streamed_body = True
         self.body_segments.append(normalize_response_pathsend_segment(message.get("path")))
         self.complete = True
+        if self.disconnect_waiter is not None and self.complete and not self.expects_trailers:
+            self.disconnect_waiter.set()
 
     def _handle_response_trailers(self, message: dict) -> None:
         if self.status is None:
             raise ASGIProtocolError("http.response.trailers sent before final http.response.start")
         self.trailers.extend(list(message.get("trailers", [])))
         self.complete = not bool(message.get("more_trailers", False))
+        if self.disconnect_waiter is not None and self.complete:
+            self.disconnect_waiter.set()
 
     def finalize(self) -> None:
         if self.status is None:

@@ -13,3 +13,29 @@ def test_mask_including_partial_words_and_fallback(monkeypatch):
             masked = _mask_payload(key, payload)
             assert masked == bytes(b ^ key[i % 4] for i, b in enumerate(payload))
             assert _mask_payload(key, masked) == payload
+
+
+def test_body_eof_waits_for_response_and_cancelled_watcher_can_retry():
+    from tigrcorn_asgi.receive import HTTPRequestReceive, HTTP2QueuedRequestReceive
+    from tigrcorn_asgi.send import HTTPResponseCollector
+
+    async def scenario():
+        for receive in (HTTPRequestReceive(b""), HTTP2QueuedRequestReceive()):
+            if hasattr(receive, "finish_body"):
+                await receive.finish_body()
+            send = receive.response = HTTPResponseCollector()
+            assert not (await receive())["more_body"]
+            first = asyncio.create_task(receive())
+            await asyncio.sleep(0)
+            assert not first.done()
+            first.cancel()
+            await asyncio.gather(first, return_exceptions=True)
+            watcher = asyncio.create_task(receive())
+            await send({"type": "http.response.start", "status": 200})
+            await send({"type": "http.response.body", "body": b"x", "more_body": True})
+            await asyncio.sleep(0)
+            assert not watcher.done()
+            await send({"type": "http.response.body", "body": b""})
+            assert (await asyncio.wait_for(watcher, 1))["type"] == "http.disconnect"
+
+    asyncio.run(scenario())

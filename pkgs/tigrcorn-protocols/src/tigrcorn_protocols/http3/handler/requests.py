@@ -215,6 +215,7 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
         send = HTTPResponseCollector(
             start_stream=partial(self._start_http_stream, session, stream_id, endpoint) if stream_id in session.http_inputs and request.method != "HEAD" else None
         )
+        receive.response = send
         status = 500
         try:
             try:
