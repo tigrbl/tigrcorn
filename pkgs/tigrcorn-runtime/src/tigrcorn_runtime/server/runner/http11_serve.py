@@ -47,7 +47,9 @@ class _TigrCornServerHTTP11ServeMixin:
             for code, headers in response.informational_responses:
                 await live(dict(type="http.response.start", status=code, headers=headers))
             live.status = response.status
-            live.headers = response.headers
+            live.headers = list(response.headers)
+            for alt in configured_alt_svc_values(self.config, request_http_version="1.1"):
+                live.headers.append((b"alt-svc", alt))
             return live
 
         send = HTTPResponseCollector(

@@ -44,6 +44,7 @@ class HTTPResponseWriter:
         self.status: int | None = None
         self.headers: list[tuple[bytes, bytes]] = []
         self.started = False
+        self._remaining_length = None
         self.finished = False
         self.chunked = False
         self.head_only = self.method == "HEAD"
@@ -152,6 +153,16 @@ class HTTPResponseWriter:
         more_body = bool(message.get("more_body", False))
         status_allows_body = response_allows_body(self.status)
         body_allowed = status_allows_body and not self.head_only
+
+        if body_allowed:
+            if not self.started:
+                length = get_header(self.headers, b"content-length")
+                if length is not None:
+                    self._remaining_length = int(length)
+            if self._remaining_length is not None:
+                self._remaining_length -= len(body)
+                if self._remaining_length < 0 or (not more_body and self._remaining_length):
+                    raise ASGIProtocolError("response content length mismatch")
 
         if self._should_buffer_for_content_coding():
             self._buffering_for_content_coding = True

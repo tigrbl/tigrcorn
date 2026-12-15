@@ -49,3 +49,13 @@ async def test_input_arrives_before_wire_chunk_is_complete(chunked):
     assert (await receive())["body"] == b"cde"
     assert (await receive())["body"] == b"fgh"
     assert receive.body_complete or not (await receive())["more_body"]
+
+
+@pytest.mark.asyncio
+async def test_declared_length_is_checked_before_emitting_an_overrun():
+    from tigrcorn_asgi.errors import ASGIProtocolError
+    from tigrcorn_asgi.send import HTTPResponseWriter
+    writer = HTTPResponseWriter(None, method="GET", keep_alive=True, server_header=None)
+    await writer(dict(type="http.response.start",status=200,headers=[(b"content-length",b"1")]))
+    with pytest.raises(ASGIProtocolError):
+        await writer(dict(type="http.response.body",body=b"abc",more_body=True))

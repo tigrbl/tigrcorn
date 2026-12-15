@@ -116,6 +116,8 @@ class HTTPResponseCollector:
         if self.live_send is not None:
             if self.complete:
                 raise ASGIProtocolError("response already completed")
+            if message_type != "http.response.body":
+                raise ASGIProtocolError("expected live response body")
             await self.live_send(message)
             self.complete = not (message.get("more_body") or message.get("more_trailers"))
             return
