@@ -10,6 +10,9 @@ class PrebufferedReader:
         self._reader = reader
         self._buffer = bytearray(initial)
 
+    def at_eof(self) -> bool:
+        return not self._buffer and self._reader.at_eof()
+
     async def read(self, n: int = -1) -> bytes:
         if n == -1:
             if self._buffer:
