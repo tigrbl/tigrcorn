@@ -3,8 +3,10 @@ from __future__ import annotations
 from tigrcorn_asgi.scopes.identity import bind_connection, stream_request_id, transport_identity
 
 from .imports import *
+from functools import partial
+from .live_http import LiveHTTPMixin
 
-class HTTP3RequestsMixin:
+class HTTP3RequestsMixin(LiveHTTPMixin):
     def _admit_stream_work(self, session: HTTP3Session, stream_id: int) -> bool:
         if self.scheduler is None:
             return True
@@ -72,8 +74,11 @@ class HTTP3RequestsMixin:
                 ))
                 if not request_state.ended:
                     outbound.append(session.quic.stop_sending(stream_id, H3_NO_ERROR))
-            elif request_state.ready:
-                outbound.extend(await self._invoke_http_app(session, stream_id, request_state, endpoint))
+            elif (request_state.received_initial_headers and not request_state.abandoned
+                  and not request_state.blocked_header_sections
+                  and dict(request_state.headers).get(b":method") != b"CONNECT"):
+                await self._feed_http_request(session, request_state, endpoint)
+                continue
             else:
                 continue
             session.responded_streams.add(stream_id)
@@ -178,6 +183,7 @@ class HTTP3RequestsMixin:
             extensions['tigrcorn.http.request_trailers'] = {}
         extensions['tigrcorn.http.response.file'] = {'protocol': 'http/3', 'streaming': True, 'sendfile': False}
         extensions['http.response.pathsend'] = {}
+        extensions["tigr.http.response.buffer"] = {}
         authority = header_map.get(b':authority')
         if self.config.allowed_server_names and not authority_allowed(authority, self.config.allowed_server_names):
             self._release_stream_work_lease(session, stream_id)
@@ -202,8 +208,13 @@ class HTTP3RequestsMixin:
                 end_stream=True,
             )
         scope = build_http_scope(request, client=client, server=server, scheme=scheme, extensions=extensions, root_path=self.config.proxy.root_path, proxy=self.config.proxy)
-        receive = HTTPRequestReceive(request.body, trailers=request_trailers, trailer_policy=self.config.http.trailer_policy)
-        send = HTTPResponseCollector()
+        receive = session.http_inputs.get(stream_id)
+        if receive is None:
+            receive = HTTPRequestReceive(request.body, trailers=request_trailers, trailer_policy=self.config.http.trailer_policy)
+
+        send = HTTPResponseCollector(
+            start_stream=partial(self._start_http_stream, session, stream_id, endpoint) if stream_id in session.http_inputs and request.method != "HEAD" else None
+        )
         status = 500
         try:
             try:
@@ -211,6 +222,11 @@ class HTTP3RequestsMixin:
                 send.finalize()
                 assert send.status is not None
                 status = send.status
+                if send.live_send is not None:
+                    self.access_logger.log_http(client, request.method, request.path, status, "HTTP/3")
+                    if self.metrics is not None:
+                        self.metrics.http3_request_served()
+                    return []
                 headers = list(send.headers)
                 trailers = list(send.trailers)
                 informational = list(send.informational_responses)
@@ -279,6 +295,8 @@ class HTTP3RequestsMixin:
                     if processed.head_response:
                         trailers = []
             except Exception:
+                if send.live_send is not None:
+                    raise
                 send.cleanup()
                 status, headers, body, trailers = 500, [(b'content-type', b'text/plain')], b'internal server error', []
                 informational = []

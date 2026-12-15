@@ -104,8 +104,9 @@ class TestResponsePipelineStreamingIntegration:
     PAYLOAD = (b'streaming-response-payload-' * 2048)
 
     async def _streaming_app(self, scope, receive, send):
+        assert "tigr.http.response.buffer" in scope["extensions"]
         await receive()
-        await send({'type': 'http.response.start', 'status': 200, 'headers': [(b'content-type', b'application/octet-stream')]})
+        await send({'type': 'http.response.start', 'status': 200, 'tigr.http.response.buffer': True, 'headers': [(b'content-type', b'application/octet-stream')]})
         chunk_size = 16384
         for offset in range(0, len(self.PAYLOAD), chunk_size):
             chunk = self.PAYLOAD[offset : offset + chunk_size]
@@ -197,13 +198,24 @@ class TestResponsePipelineStreamingIntegration:
                 await server.close()
 
     @pytest.mark.asyncio
-    async def test_http11_generic_large_response_spools_and_streams_without_materialization(self):
+    async def test_http11_buffered_large_response_spools_and_streams_without_materialization(self):
         await self._assert_streamed_without_materialization(http_versions=['1.1'])
 
     @pytest.mark.asyncio
-    async def test_http2_generic_large_response_spools_and_streams_without_materialization(self):
+    async def test_http2_buffered_large_response_spools_and_streams_without_materialization(self):
         await self._assert_streamed_without_materialization(http_versions=['2'])
 
     @pytest.mark.asyncio
-    async def test_http3_generic_large_response_spools_and_streams_without_materialization(self):
+    async def test_http3_buffered_large_response_spools_and_streams_without_materialization(self):
         await self._assert_streamed_without_materialization(http_versions=['3'], transport='udp')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [None, 1, "false"])
+async def test_response_buffer_rejects_non_booleans(value):
+    from tigrcorn_asgi.errors import ASGIProtocolError
+
+    response = HTTPResponseCollector()
+    with pytest.raises(ASGIProtocolError, match="must be boolean"):
+        await response({"type": "http.response.start", "status": 200,
+                        "tigr.http.response.buffer": value})

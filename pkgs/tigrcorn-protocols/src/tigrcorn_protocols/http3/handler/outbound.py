@@ -152,6 +152,8 @@ class HTTP3OutboundMixin:
         )
 
     def _close_session(self, session: HTTP3Session) -> None:
+        for task in session.http_tasks.values():
+            task.cancel()
         self._release_h3_admission(session)
         removed = self.sessions.pop(session.addr, None)
         if removed is session:

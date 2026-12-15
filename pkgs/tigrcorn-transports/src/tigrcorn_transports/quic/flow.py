@@ -138,6 +138,20 @@ class QuicFlowControl:
         self.ensure_stream(stream_id)
         self.stream_receive_windows[stream_id] += amount
 
+    pending_input: dict[int, int] = field(default_factory=dict)
+    pending_input_bytes: int = 0
+
+    def retain_input(self, stream_id: int, amount: int) -> None:
+        self.pending_input[stream_id] = self.pending_input.get(stream_id, 0) + amount
+        self.pending_input_bytes += amount
+
+    def release_input(self, stream_id: int, amount: int | None = None) -> None:
+        held = self.pending_input.pop(stream_id, 0)
+        consumed = held if amount is None else min(amount, held)
+        self.pending_input_bytes -= consumed
+        if held > consumed:
+            self.pending_input[stream_id] = held - consumed
+
     def replenish_receive_windows(self, stream_id: int) -> tuple[int | None, int | None]:
         """Extend advertised receive limits only after half a window is consumed."""
 
@@ -146,18 +160,18 @@ class QuicFlowControl:
         stream_limit: int | None = None
 
         connection_window = max(self.local_connection_window_size, 1)
-        connection_remaining = self.local_connection_window - self.connection_bytes_received
+        consumed = self.connection_bytes_received - self.pending_input_bytes
+        connection_remaining = self.local_connection_window - consumed
         if connection_remaining <= connection_window // 2:
-            self.local_connection_window = self.connection_bytes_received + connection_window
+            self.local_connection_window = consumed + connection_window
             connection_limit = self.local_connection_window
 
         stream_window = max(self._default_receive_limit(stream_id), 1)
-        stream_remaining = (
-            self.stream_receive_windows[stream_id] - self.stream_bytes_received[stream_id]
-        )
+        stream_consumed = self.stream_bytes_received[stream_id] - self.pending_input.get(stream_id, 0)
+        stream_remaining = self.stream_receive_windows[stream_id] - stream_consumed
         if stream_remaining <= stream_window // 2:
             self.stream_receive_windows[stream_id] = (
-                self.stream_bytes_received[stream_id] + stream_window
+                stream_consumed + stream_window
             )
             stream_limit = self.stream_receive_windows[stream_id]
 

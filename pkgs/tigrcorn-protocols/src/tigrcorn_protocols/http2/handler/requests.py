@@ -6,7 +6,7 @@ from .imports import *
 
 
 class HTTP2RequestsMixin:
-    async def _run_http_app(self, stream_id: int, request: ParsedRequest, *, allow_push: bool) -> tuple[int, list[tuple[bytes, bytes]], bytes, list[tuple[bytes, bytes]], list[tuple[int, list[tuple[bytes, bytes]]]], list | None, object | None]:
+    async def _run_http_app(self, stream_id: int, request: ParsedRequest, *, allow_push: bool, progressive: bool = False) -> int | tuple[int, list[tuple[bytes, bytes]], bytes, list[tuple[bytes, bytes]], list[tuple[int, list[tuple[bytes, bytes]]]], list | None, object | None]:
         extensions = {
             **self.scope_extensions,
             **transport_identity(
@@ -29,9 +29,24 @@ class HTTP2RequestsMixin:
             extensions["http.response.push"] = {}
         extensions['tigrcorn.http.response.file'] = {'protocol': 'http/2', 'streaming': True, 'sendfile': False}
         extensions['http.response.pathsend'] = {}
+        extensions["tigr.http.response.buffer"] = {}
         scope = build_http_scope(request, client=self.client, server=self.server, scheme=self.scheme, extensions=extensions, root_path=self.config.proxy.root_path, proxy=self.config.proxy)
         receive = HTTPRequestReceive(request.body, trailers=request_trailers, trailer_policy=self.config.http.trailer_policy)
-        collector = HTTPResponseCollector()
+        async def start_stream(response):
+            for code, fields in response.informational_responses:
+                await self._send_stream_headers(stream_id, code, sanitize_early_hints_headers(fields), end_stream=False)
+            await self._send_stream_headers(stream_id, response.status, response.headers, end_stream=False)
+
+            async def write(message):
+                if message["type"] != "http.response.body":
+                    raise ProtocolError("expected HTTP response body")
+                await self._send_stream_data(stream_id, message.get("body", b""), end_stream=not message.get("more_body"))
+
+            return write
+
+        collector = HTTPResponseCollector(
+            start_stream=start_stream if progressive and request.method != "HEAD" else None
+        )
 
         async def send(message: dict) -> None:
             if message.get("type") == "http.response.push":
@@ -48,6 +63,8 @@ class HTTP2RequestsMixin:
             await self.app(scope, receive, send)
             collector.finalize()
             assert collector.status is not None
+            if collector.live_send is not None:
+                return collector.status
             status = collector.status
             headers = list(collector.headers)
             trailers = list(collector.trailers)
@@ -94,6 +111,11 @@ class HTTP2RequestsMixin:
             body = await collector.materialize_body()
         except Exception:
             collector.cleanup()
+            if collector.live_send is not None:
+                if state is not None and not state.local_closed:
+                    await self._write_raw(serialize_rst_stream(stream_id, 0x2))
+                    state.mark_reset_sent()
+                return 500
             status, headers, body, trailers = 500, [(b"content-type", b"text/plain")], b"internal server error", []
             informational = []
             body_segments = None
@@ -138,6 +160,7 @@ class HTTP2RequestsMixin:
             extensions["http.response.push"] = {}
         extensions['tigrcorn.http.response.file'] = {'protocol': 'http/2', 'streaming': True, 'sendfile': False}
         extensions['http.response.pathsend'] = {}
+        extensions["tigr.http.response.buffer"] = {}
         scope = build_http_scope(
             request,
             client=self.client,
@@ -234,7 +257,8 @@ class HTTP2RequestsMixin:
             if not response_started and self.streams.find(stream_id) is not None:
                 await self._send_response(stream_id, 500, [(b"content-type", b"text/plain")], b"internal server error")
             elif response_started and not response_complete and self.streams.find(stream_id) is not None:
-                await self._send_stream_data(stream_id, b"", end_stream=True)
+                await self._write_raw(serialize_rst_stream(stream_id, 0x2))
+                state.mark_reset_sent()
             return 500
         finally:
             if state.request_receive is receive:

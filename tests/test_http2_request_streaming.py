@@ -73,3 +73,28 @@ def test_http2_dispatches_incremental_request_body_before_end_stream():
         assert handler.streams.find(1) is not None
 
     asyncio.run(scenario())
+
+
+def test_http2_request_end_does_not_delay_first_response_data():
+    async def scenario():
+        first = asyncio.Event()
+        resume = asyncio.Event()
+
+        async def app(scope, receive, send):
+            await send(dict(type="http.response.start", status=200, headers=[]))
+            await send(dict(type="http.response.body", body=b"piece-one", more_body=True))
+            first.set()
+            await resume.wait()
+            await send(dict(type="http.response.body", body=b"piece-two"))
+
+        handler = _handler(app)
+        handler.state.remote_settings_seen = True
+        await handler._handle_headers(HTTP2Frame(frame_type=FRAME_HEADERS,flags=FLAG_END_HEADERS | 1,stream_id=1,payload=_headers()))
+        task = handler.stream_tasks[1]
+        await asyncio.wait_for(first.wait(), 1)
+        assert b"piece-one" in b"".join(handler.writer.writes)
+        resume.set()
+        await asyncio.gather(task, return_exceptions=True)
+        assert b"piece-two" in b"".join(handler.writer.writes)
+
+    asyncio.run(scenario())

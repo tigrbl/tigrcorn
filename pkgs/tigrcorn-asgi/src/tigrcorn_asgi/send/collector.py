@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 import hashlib
 import os
 import tempfile
@@ -21,6 +22,11 @@ def _default_spool_threshold() -> int:
 
 @dataclass(slots=True)
 class HTTPResponseCollector:
+    # Only multi-part responses switch to a live sink. Unary responses keep
+    # the existing entity, compression, file, range and correlation machinery.
+    start_stream: Callable | None = field(default=None, kw_only=True, repr=False)
+    live_send: Callable[[dict], Awaitable[None]] | None = field(default=None, init=False, repr=False)
+    expects_trailers: bool = field(default=False, init=False)
     _correlation: bytes | None = field(default=None, init=False, repr=False)
 
     def bind_tigr_correlation(self, value: bytes) -> bool:
@@ -107,7 +113,22 @@ class HTTPResponseCollector:
         if message_type == "http.response.start":
             self._handle_response_start(message)
             return
+        if self.live_send is not None:
+            if self.complete:
+                raise ASGIProtocolError("response already completed")
+            if message_type != "http.response.body":
+                raise ASGIProtocolError("expected live response body")
+            await self.live_send(message)
+            self.complete = not (message.get("more_body") or message.get("more_trailers"))
+            return
         if message_type == "http.response.body":
+            if (message.get("more_body") and self.start_stream is not None
+                    and self.status is not None and not self.complete
+                    and self._body_channel is None and not self.expects_trailers
+                    and not any(name.lower() == b"trailer" for name, _ in self.headers)):
+                self.live_send = await self.start_stream(self)
+                await self.live_send(message)
+                return
             self._handle_response_body(message)
             return
         if message_type == "tigrcorn.http.response.file":
@@ -134,7 +155,13 @@ class HTTPResponseCollector:
             return
         if self.status is not None:
             raise ASGIProtocolError("http.response.start sent more than once")
+        buffer = message.get("tigr.http.response.buffer", False)
+        if type(buffer) is not bool:
+            raise ASGIProtocolError("tigr.http.response.buffer must be boolean")
         self.status = status
+        if buffer:
+            self.start_stream = None
+        self.expects_trailers = bool(message.get("trailers"))
         self.headers = headers
 
     def _handle_response_body(self, message: dict) -> None:

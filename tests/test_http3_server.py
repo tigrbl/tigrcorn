@@ -51,8 +51,15 @@ class HTTP3ServerTests(unittest.IsolatedAsyncioTestCase):
         paths = []
 
         async def app(scope, receive, send):
+            # Headers now start the app. Only a complete request may commit.
+            body = bytearray()
+            while True:
+                event = await receive()
+                body.extend(event['body'])
+                if not event['more_body']:
+                    break
+            self.assertEqual(body, b'abcde')
             paths.append(scope['path'])
-            self.assertEqual((await receive())['body'], b'abcde')
             await send({'type': 'http.response.start', 'status': 204, 'headers': []})
             await send({'type': 'http.response.body', 'body': b''})
 
@@ -101,6 +108,56 @@ class HTTP3ServerTests(unittest.IsolatedAsyncioTestCase):
             await read_packets_until(lambda: 4 in responses)
             self.assertEqual(responses[4], b'204')
             self.assertEqual(paths, ['/sibling'])
+        finally:
+            sock.close()
+            await server.close()
+
+    async def test_http3_progress_before_both_fins(self):
+        release = asyncio.Event()
+
+        async def app(scope, receive, send):
+            self.assertEqual((await receive())["body"], b"one")
+            await send(dict(type="http.response.start", status=200, headers=[]))
+            await send(dict(type="http.response.body", body=b"first", more_body=True))
+            self.assertEqual((await receive())["body"], b"two")
+            await release.wait()
+            await send(dict(type="http.response.body", body=b"last"))
+
+        server, port = await _start_server(app)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setblocking(False)
+        client = QuicConnection(is_client=True, secret=b'shared', local_cid=b'cli1')
+        core = HTTP3ConnectionCore()
+        loop = asyncio.get_running_loop()
+        try:
+            sock.sendto(client.build_initial(), ('127.0.0.1', port))
+            pre_events = []
+            for _ in range(2):
+                data, _addr = await loop.sock_recvfrom(sock, 65535)
+                pre_events.extend(client.receive_datagram(data))
+            self.assertTrue(any(event.kind == 'ack' for event in pre_events))
+            control_streams = [event for event in pre_events if event.kind == 'stream']
+            self.assertEqual(len(control_streams), 1)
+            self.assertIsNone(core.receive_stream_data(control_streams[0].stream_id, control_streams[0].data, fin=control_streams[0].fin))
+            peer = ("127.0.0.1", port)
+            head = core.get_request(0).encode_request(
+                [(b":method", b"POST"), (b":path", b"/h3"), (b":scheme", b"https")])
+            sock.sendto(client.send_stream_data(0, head + encode_frame(FRAME_DATA,b"one")), peer)
+            async with asyncio.timeout(3):
+                while True:
+                    data, _ = await loop.sock_recvfrom(sock,65535)
+                    for event in client.receive_datagram(data):
+                        if event.kind != "stream":
+                            continue
+                        state = core.receive_stream_data(event.stream_id,event.data,fin=event.fin)
+                        if state is None:
+                            continue
+                        if state.ready:
+                            self.assertEqual(state.body,b"firstlast")
+                            return
+                        if state.body == b"first" and not release.is_set():
+                            sock.sendto(client.send_stream_data(0, encode_frame(FRAME_DATA,b"two"), fin=True),peer)
+                            release.set()
         finally:
             sock.close()
             await server.close()

@@ -198,34 +198,38 @@ class HTTP2StreamsMixin:
                 self._maybe_finish_after_goaway()
                 return
             if state.end_stream_received:
-                (
-                    status,
-                    headers,
-                    body,
-                    trailers,
-                    informational,
-                    body_segments,
-                    cleanup,
-                ) = await self._run_http_app(stream_id, request, allow_push=True)
-                for interim_status, interim_headers in informational:
-                    await self._send_stream_headers(
-                        stream_id,
-                        interim_status,
-                        sanitize_early_hints_headers(interim_headers),
-                        end_stream=False,
-                    )
-                try:
-                    await self._send_response(
-                        stream_id,
+                result = await self._run_http_app(stream_id, request, allow_push=True, progressive=True)
+                if isinstance(result, int):
+                    status = result
+                else:
+                    (
                         status,
                         headers,
                         body,
                         trailers,
-                        body_segments=body_segments,
-                    )
-                finally:
-                    if cleanup is not None:
-                        cleanup()
+                        informational,
+                        body_segments,
+                        cleanup,
+                    ) = result
+                    for interim_status, interim_headers in informational:
+                        await self._send_stream_headers(
+                            stream_id,
+                            interim_status,
+                            sanitize_early_hints_headers(interim_headers),
+                            end_stream=False,
+                        )
+                    try:
+                        await self._send_response(
+                            stream_id,
+                            status,
+                            headers,
+                            body,
+                            trailers,
+                            body_segments=body_segments,
+                        )
+                    finally:
+                        if cleanup is not None:
+                            cleanup()
             else:
                 status = await self._run_http_app_live(
                     stream_id, request, allow_push=True

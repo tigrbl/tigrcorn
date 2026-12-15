@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from tigrcorn_asgi.send import HTTPResponseWriter
 from tigrcorn_asgi.scopes.identity import transport_identity
 
 from .imports import *
@@ -36,7 +37,24 @@ class _TigrCornServerHTTP11ServeMixin:
             proxy=self.config.proxy,
         )
         receive = self._build_http11_receive(reader, writer, request)
-        send = HTTPResponseCollector()
+        async def start_stream(response):
+            live = HTTPResponseWriter(
+                writer, keep_alive=request.keep_alive, method=request.method,
+                server_header=self.config.server_header_value,
+                include_date_header=self.config.include_date_header,
+                default_headers=self.config.default_response_headers,
+            )
+            for code, headers in response.informational_responses:
+                await live(dict(type="http.response.start", status=code, headers=headers))
+            live.status = response.status
+            live.headers = list(response.headers)
+            for alt in configured_alt_svc_values(self.config, request_http_version="1.1"):
+                live.headers.append((b"alt-svc", alt))
+            return live
+
+        send = HTTPResponseCollector(
+            start_stream=start_stream if request.http_version == "1.1" and request.method != "HEAD" else None
+        )
         status = 500
         trailers: list[tuple[bytes, bytes]] = []
         try:
@@ -46,42 +64,72 @@ class _TigrCornServerHTTP11ServeMixin:
             send.finalize()
             assert send.status is not None
             status = send.status
-            headers = list(send.headers)
-            trailers = list(send.trailers)
-            body = b''
-            body_segments = list(send.body_segments) if send.uses_streamed_body else None
-            for interim_status, interim_headers in send.informational_responses:
-                writer.write(
-                    serialize_http11_response_head(
-                        status=interim_status,
-                        headers=interim_headers,
-                        keep_alive=request.keep_alive,
-                        server_header=self.config.server_header_value,
-                        chunked=False,
-                        include_date_header=self.config.include_date_header,
-                        default_headers=self.config.default_response_headers,
-                        alt_svc_values=configured_alt_svc_values(self.config, request_http_version=request.http_version),
+            if send.live_send is None:
+                headers = list(send.headers)
+                trailers = list(send.trailers)
+                body = b''
+                body_segments = list(send.body_segments) if send.uses_streamed_body else None
+                for interim_status, interim_headers in send.informational_responses:
+                    writer.write(
+                        serialize_http11_response_head(
+                            status=interim_status,
+                            headers=interim_headers,
+                            keep_alive=request.keep_alive,
+                            server_header=self.config.server_header_value,
+                            chunked=False,
+                            include_date_header=self.config.include_date_header,
+                            default_headers=self.config.default_response_headers,
+                            alt_svc_values=configured_alt_svc_values(self.config, request_http_version=request.http_version),
+                        )
                     )
-                )
-            if body_segments is None and send.has_spooled_body():
-                spooled_segments = send.spooled_body_segments()
-                spooled_path = ''
-                if spooled_segments:
-                    first_segment = spooled_segments[0]
-                    if isinstance(first_segment, FileBodySegment):
-                        spooled_path = first_segment.path
-                planned = plan_file_backed_response_entity_semantics(
-                    method=request.method,
-                    request_headers=request.headers,
-                    response_headers=headers,
-                    status=status,
-                    body_path=spooled_path,
-                    body_length=send.body_length,
-                    generated_etag=send.generated_entity_tag(),
-                    apply_content_coding=True,
-                    trailers_present=bool(trailers) and request.method.upper() != 'HEAD',
-                )
-                if planned.requires_materialization:
+                if body_segments is None and send.has_spooled_body():
+                    spooled_segments = send.spooled_body_segments()
+                    spooled_path = ''
+                    if spooled_segments:
+                        first_segment = spooled_segments[0]
+                        if isinstance(first_segment, FileBodySegment):
+                            spooled_path = first_segment.path
+                    planned = plan_file_backed_response_entity_semantics(
+                        method=request.method,
+                        request_headers=request.headers,
+                        response_headers=headers,
+                        status=status,
+                        body_path=spooled_path,
+                        body_length=send.body_length,
+                        generated_etag=send.generated_entity_tag(),
+                        apply_content_coding=True,
+                        trailers_present=bool(trailers) and request.method.upper() != 'HEAD',
+                    )
+                    if planned.requires_materialization:
+                        body = await send.materialize_body()
+                        processed = apply_response_entity_semantics(
+                            method=request.method,
+                            request_headers=request.headers,
+                            response_headers=headers,
+                            body=body,
+                            status=status,
+                            content_coding_policy=self.config.http.content_coding_policy,
+                            supported_codings=tuple(self.config.http.content_codings),
+                            apply_content_coding=True,
+                            generate_etag=True,
+                            trailers_present=bool(trailers) and request.method.upper() != 'HEAD',
+                        )
+                        status = processed.status
+                        headers = processed.headers
+                        body = processed.body
+                        if processed.head_response:
+                            trailers = []
+                    elif planned.use_body_segments:
+                        status = planned.status
+                        headers = planned.headers
+                        body_segments = list(planned.body_segments)
+                        body = b''
+                    else:
+                        status = planned.status
+                        headers = planned.headers
+                        body = planned.body
+                        trailers = []
+                elif body_segments is None:
                     body = await send.materialize_body()
                     processed = apply_response_entity_semantics(
                         method=request.method,
@@ -100,76 +148,47 @@ class _TigrCornServerHTTP11ServeMixin:
                     body = processed.body
                     if processed.head_response:
                         trailers = []
-                elif planned.use_body_segments:
-                    status = planned.status
-                    headers = planned.headers
-                    body_segments = list(planned.body_segments)
-                    body = b''
-                else:
-                    status = planned.status
-                    headers = planned.headers
-                    body = planned.body
-                    trailers = []
-            elif body_segments is None:
-                body = await send.materialize_body()
-                processed = apply_response_entity_semantics(
-                    method=request.method,
-                    request_headers=request.headers,
-                    response_headers=headers,
-                    body=body,
-                    status=status,
-                    content_coding_policy=self.config.http.content_coding_policy,
-                    supported_codings=tuple(self.config.http.content_codings),
-                    apply_content_coding=True,
-                    generate_etag=True,
-                    trailers_present=bool(trailers) and request.method.upper() != 'HEAD',
-                )
-                status = processed.status
-                headers = processed.headers
-                body = processed.body
-                if processed.head_response:
-                    trailers = []
-            if body_segments is None:
-                if trailers:
-                    writer.write(
-                        serialize_http11_response_head(
-                            status=status,
-                            headers=headers,
-                            keep_alive=request.keep_alive,
-                            server_header=self.config.server_header_value,
-                            chunked=True,
-                            include_date_header=self.config.include_date_header,
-                            default_headers=self.config.default_response_headers,
-                            alt_svc_values=configured_alt_svc_values(self.config, request_http_version=request.http_version),
+                if body_segments is None:
+                    if trailers:
+                        writer.write(
+                            serialize_http11_response_head(
+                                status=status,
+                                headers=headers,
+                                keep_alive=request.keep_alive,
+                                server_header=self.config.server_header_value,
+                                chunked=True,
+                                include_date_header=self.config.include_date_header,
+                                default_headers=self.config.default_response_headers,
+                                alt_svc_values=configured_alt_svc_values(self.config, request_http_version=request.http_version),
+                            )
                         )
-                    )
-                    if body:
-                        writer.write(serialize_http11_response_chunk(body))
-                    writer.write(finalize_chunked_body(trailers))
-                    await self._drain_writer(writer)
-                else:
-                    writer.write(
-                        serialize_http11_response_whole(
-                            status=status,
-                            headers=headers,
-                            body=body,
-                            keep_alive=request.keep_alive,
-                            server_header=self.config.server_header_value,
-                            include_date_header=self.config.include_date_header,
-                            default_headers=self.config.default_response_headers,
-                            alt_svc_values=configured_alt_svc_values(self.config, request_http_version=request.http_version),
+                        if body:
+                            writer.write(serialize_http11_response_chunk(body))
+                        writer.write(finalize_chunked_body(trailers))
+                        await self._drain_writer(writer)
+                    else:
+                        writer.write(
+                            serialize_http11_response_whole(
+                                status=status,
+                                headers=headers,
+                                body=body,
+                                keep_alive=request.keep_alive,
+                                server_header=self.config.server_header_value,
+                                include_date_header=self.config.include_date_header,
+                                default_headers=self.config.default_response_headers,
+                                alt_svc_values=configured_alt_svc_values(self.config, request_http_version=request.http_version),
+                            )
                         )
+                        await self._drain_writer(writer)
+                else:
+                    await self._send_http11_streamed_response(
+                        writer,
+                        request=request,
+                        status=status,
+                        headers=headers,
+                        body_segments=body_segments,
+                        trailers=trailers,
                     )
-                    await self._drain_writer(writer)
-            else:
-                await self._send_http11_streamed_response(
-                    writer,
-                    request=request,
-                    status=status,
-                    headers=headers,
-                    body_segments=body_segments,
-                    trailers=trailers,
-                )
             self.state.metrics.requests_served += 1
             if connection_id is not None:
                 self._connection_inventory.increment_connection_counter(connection_id, 'requests')
@@ -177,14 +196,20 @@ class _TigrCornServerHTTP11ServeMixin:
                 self._connection_inventory.increment_session_counter(session_id, 'responses')
         except RequestBodyTooLarge:
             self.state.metrics.requests_failed += 1
+            if send.live_send is not None:
+                return False
             await self._write_error(writer, 413, b'content too large', keep_alive=False)
             return False
         except ProtocolError:
             self.state.metrics.requests_failed += 1
+            if send.live_send is not None:
+                return False
             await self._write_error(writer, 400, b'bad request trailers', keep_alive=False)
             return False
         except Exception:
             self.state.metrics.requests_failed += 1
+            if send.live_send is not None:
+                return False
             self.logger.exception('application error')
             await self._write_error(writer, 500, b'internal server error', keep_alive=False)
             return False

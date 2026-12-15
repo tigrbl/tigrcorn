@@ -29,6 +29,8 @@ class HTTP3Session:
     )
     server_control_stream_sent: bool = False
     server_control_stream_id: int | None = None
+    http_tasks: dict[int, asyncio.Task] = field(default_factory=dict)
+    http_inputs: dict[int, object] = field(default_factory=dict)
     responded_streams: set[int] = field(default_factory=set)
     request_packets: int = 0
     server_qpack_encoder_stream_id: int | None = None
