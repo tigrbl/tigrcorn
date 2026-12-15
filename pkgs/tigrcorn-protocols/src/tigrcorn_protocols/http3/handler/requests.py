@@ -213,8 +213,10 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
             receive = HTTPRequestReceive(request.body, trailers=request_trailers, trailer_policy=self.config.http.trailer_policy)
 
         send = HTTPResponseCollector(
+            single_body_limit=1024 * 1024,
             start_stream=partial(self._start_http_stream, session, stream_id, endpoint) if stream_id in session.http_inputs and request.method != "HEAD" else None
         )
+        receive.response = send
         status = 500
         try:
             try:

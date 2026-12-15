@@ -131,6 +131,12 @@ class HTTP3PacketStreamMixin:
                 return True
             outbound.extend(self._flush_qpack_streams(session))
             if request_state is not None and not request_state.abandoned:
+                # Once the validated HTTP stream is admitted, DATA fragments
+                # belong to its existing input queue. CONNECT has its own lanes.
+                if event.stream_id in session.http_inputs and not request_state.blocked_header_sections:
+                    await self._feed_http_request(session, request_state, endpoint)
+                    outbound.extend(await self._respond_ready_requests(session, endpoint))
+                    return False
                 header_map: dict[bytes, bytes] | None = None
                 if request_state.received_initial_headers:
                     try:

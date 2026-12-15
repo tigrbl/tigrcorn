@@ -133,8 +133,10 @@ class HTTP3OutboundMixin:
         runtime_delay = session.quic.next_runtime_deadline()
         if runtime_delay is not None:
             delays.append(runtime_delay)
-        for raw in session.pending_outbound:
-            delay = session.quic.next_transmit_delay(raw)
+        # FIFO admission means a later ACK-only packet cannot unblock
+        # the head. Scheduling for it would spin the timer at zero delay.
+        if session.pending_outbound:
+            delay = session.quic.next_transmit_delay(session.pending_outbound[0])
             if delay is not None:
                 delays.append(delay)
         if not delays:
@@ -142,8 +144,13 @@ class HTTP3OutboundMixin:
         return max(0.0, min(delays))
 
     def _arm_session_timer(self, session: HTTP3Session, endpoint: UDPEndpoint) -> None:
-        self._cancel_session_timer(session)
-        delay = self._next_session_delay(session)
+        if session.timer_handle is not None and not session.timer_handle.cancelled():
+            delay = self._next_session_delay(session)
+            if delay is not None and session.timer_handle.when() <= asyncio.get_running_loop().time() + delay:
+                return
+            self._cancel_session_timer(session)
+        else:
+            delay = self._next_session_delay(session)
         if delay is None:
             return
         loop = asyncio.get_running_loop()
@@ -186,13 +193,13 @@ class HTTP3OutboundMixin:
             return
         if loop.is_closed():
             return
+        session.timer_handle = None
         loop.create_task(self._on_session_timer(session, endpoint))
 
     async def _on_session_timer(
         self, session: HTTP3Session, endpoint: UDPEndpoint
     ) -> None:
         async with session.lock:
-            session.timer_handle = None
             transport = getattr(endpoint, "transport", None)
             if transport is None or transport.is_closing():
                 return

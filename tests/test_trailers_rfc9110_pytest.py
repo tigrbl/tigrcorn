@@ -33,7 +33,7 @@ async def _start_server(
         while True:
             event = await receive()
             events.append(event)
-            if event["type"] == "http.disconnect":
+            if event["type"] in ("http.request.trailers", "http.disconnect"):
                 break
         seen["events"] = events
         await send(
@@ -44,6 +44,8 @@ async def _start_server(
             }
         )
         await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+        events.append(await receive())
 
     kwargs = {
         "host": "127.0.0.1",

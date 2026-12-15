@@ -35,7 +35,36 @@ def apply_request_trailer_policy(
     return normalized
 
 
-class HTTPRequestReceive:
+class _ResponseLifetime:
+    # Only server-bound receivers wait beyond EOF. Standalone body readers
+    # keep their finite event sequence. Allocate a waiter only on demand.
+    response = None
+    peer = None
+    complete = False
+    disconnect_waiter = None
+
+    async def _after_body(self) -> Message:
+        response = self.response
+        if response is not None and not response.complete:
+            if response.disconnect_waiter is None:
+                response.disconnect_waiter = asyncio.Event()
+            waiter = response.disconnect_waiter
+            if self.peer is None:
+                await waiter.wait()
+            else:
+                reader, writer = self.peer
+                # A second read here could consume a pipelined request.
+                while not writer.is_closing() and not reader.at_eof():
+                    try:
+                        async with asyncio.timeout(0.05):
+                            await waiter.wait()
+                        break
+                    except TimeoutError:
+                        continue
+        return http_disconnect()
+
+
+class HTTPRequestReceive(_ResponseLifetime):
     """Buffered HTTP request body exposed as ASGI receive events."""
 
     def __init__(self, body: bytes, *, trailers: list[tuple[bytes, bytes]] | None = None, trailer_policy: str = 'pass') -> None:
@@ -51,10 +80,10 @@ class HTTPRequestReceive:
         if self._trailers and not self._sent_trailers:
             self._sent_trailers = True
             return http_request_trailers(self._trailers)
-        return http_disconnect()
+        return await self._after_body()
 
 
-class HTTP2QueuedRequestReceive:
+class HTTP2QueuedRequestReceive(_ResponseLifetime):
     """Queue-backed HTTP/2 request body with consumption-driven flow credit."""
 
     def __init__(
@@ -101,11 +130,10 @@ class HTTP2QueuedRequestReceive:
         if self._trailers and not self._sent_trailers:
             self._sent_trailers = True
             return http_request_trailers(self._trailers)
-        self._disconnected = True
-        return http_disconnect()
+        return await self._after_body()
 
 
-class HTTPStreamingRequestReceive:
+class HTTPStreamingRequestReceive(_ResponseLifetime):
     """Reader-backed HTTP/1.1 request body exposed incrementally as ASGI events."""
 
     def __init__(
@@ -149,8 +177,7 @@ class HTTPStreamingRequestReceive:
             if self.trailers and not self._trailers_sent:
                 self._trailers_sent = True
                 return http_request_trailers(self.trailers)
-            self._disconnected = True
-            return http_disconnect()
+            return await self._after_body()
         await self._maybe_send_continue()
         if self._chunked:
             return await self._next_chunked_event()

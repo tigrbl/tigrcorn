@@ -219,3 +219,52 @@ async def test_response_buffer_rejects_non_booleans(value):
     with pytest.raises(ASGIProtocolError, match="must be boolean"):
         await response({"type": "http.response.start", "status": 200,
                         "tigr.http.response.buffer": value})
+
+
+def test_body_eof_waits_for_response_and_cancelled_watcher_can_retry():
+    from tigrcorn_asgi.receive import HTTPRequestReceive, HTTP2QueuedRequestReceive
+    from tigrcorn_asgi.send import HTTPResponseCollector
+
+    async def scenario():
+        for receive in (HTTPRequestReceive(b""), HTTP2QueuedRequestReceive()):
+            if hasattr(receive, "finish_body"):
+                await receive.finish_body()
+            send = receive.response = HTTPResponseCollector()
+            assert not (await receive())["more_body"]
+            first = asyncio.create_task(receive())
+            await asyncio.sleep(0)
+            assert not first.done()
+            first.cancel()
+            await asyncio.gather(first, return_exceptions=True)
+            watcher = asyncio.create_task(receive())
+            await send({"type": "http.response.start", "status": 200})
+            await send({"type": "http.response.body", "body": b"x", "more_body": True})
+            await asyncio.sleep(0)
+            assert not watcher.done()
+            await send({"type": "http.response.body", "body": b""})
+            assert (await asyncio.wait_for(watcher, 1))["type"] == "http.disconnect"
+
+    asyncio.run(scenario())
+
+
+def test_single_body_reuse_obeys_limit_and_explicit_buffer_policy():
+    from tigrcorn_asgi.send import HTTPResponseCollector
+
+    async def collect(limit, explicit):
+        output = HTTPResponseCollector(spool_threshold=4, single_body_limit=limit)
+        try:
+            await output({"type": "http.response.start", "status": 200,
+                          "tigr.http.response.buffer": explicit})
+            data = bytes(range(16))
+            output.disconnect_waiter = asyncio.Event()
+            await output({"type": "http.response.body", "body": data})
+            assert output.disconnect_waiter.is_set()
+            assert output.has_spooled_body() == (explicit or limit < len(data))
+            if not output.has_spooled_body():
+                assert output.body_parts[0] is data
+            return output.generated_entity_tag()
+        finally:
+            output.cleanup()
+
+    assert asyncio.run(collect(16, False)) == asyncio.run(collect(15, False))
+    assert asyncio.run(collect(16, False)) == asyncio.run(collect(16, True))

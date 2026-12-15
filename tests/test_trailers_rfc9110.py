@@ -19,11 +19,12 @@ async def _start_server(*, http_versions: list[str], transport: str = 'tcp', see
         while True:
             event = await receive()
             events.append(event)
-            if event['type'] == 'http.disconnect':
+            if event['type'] in ('http.request.trailers', 'http.disconnect'):
                 break
         seen['events'] = events
         await send({'type': 'http.response.start', 'status': 200, 'headers': [(b'content-type', b'text/plain')]})
         await send({'type': 'http.response.body', 'body': b'ok', 'more_body': False})
+        events.append(await receive())
 
     kwargs = {'host': '127.0.0.1', 'port': 0, 'lifespan': 'off', 'http_versions': http_versions}
     if transport == 'udp':

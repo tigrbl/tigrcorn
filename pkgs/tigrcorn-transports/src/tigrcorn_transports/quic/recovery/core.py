@@ -100,6 +100,7 @@ class QuicLossRecovery(QuicRecoveryCongestionMixin):
         space.outstanding[packet_number] = record
         space.largest_sent = max(space.largest_sent, packet_number)
         if ack_eliciting and transmitted:
+            space.track_pto(record)
             self.bytes_in_flight += bytes_sent
             self.spend_budget(bytes_sent, now=sent_at)
             self.congestion.on_packet_sent(
@@ -142,9 +143,13 @@ class QuicLossRecovery(QuicRecoveryCongestionMixin):
             return False
         sent_at = self.now() if sent_time is None else sent_time
         record.sent_time = sent_at
-        if record.in_flight or not record.ack_eliciting:
+        if not record.ack_eliciting:
             return True
+        active = record.in_flight
         record.in_flight = True
+        space.track_pto(record)
+        if active:
+            return True
         self.bytes_in_flight += record.bytes_sent
         self.spend_budget(record.bytes_sent, now=self.now() if now is None else now)
         if not record.controller_notified:
@@ -164,6 +169,7 @@ class QuicLossRecovery(QuicRecoveryCongestionMixin):
             if record.in_flight:
                 self.bytes_in_flight = max(0, self.bytes_in_flight - record.bytes_sent)
         space.outstanding.clear()
+        space._pto.clear()
         space.loss_time = None
         space.largest_acked = -1
         space.largest_sent = -1
@@ -275,7 +281,9 @@ class QuicLossRecovery(QuicRecoveryCongestionMixin):
             space_lost_records: list[PacketRecord] = []
             earliest_loss_time: float | None = None
             for packet_number, record in sorted(space.outstanding.items()):
-                if not record.in_flight:
+                # A later packet must have been acknowledged for loss
+                # detection. Tail packets are covered by probe timeouts.
+                if packet_number >= space.largest_acked or not record.in_flight:
                     continue
                 packet_threshold_lost = packet_number <= (space.largest_acked - _PACKET_THRESHOLD)
                 time_threshold_lost = record.sent_time <= (at - loss_delay)
@@ -304,10 +312,9 @@ class QuicLossRecovery(QuicRecoveryCongestionMixin):
         at = self.now() if now is None else now
         deadline: float | None = None
         for space in self.spaces.values():
-            ack_eliciting_packets = [record for record in space.outstanding.values() if record.ack_eliciting and record.in_flight]
-            if not ack_eliciting_packets:
+            oldest = space.oldest_in_flight()
+            if oldest is None:
                 continue
-            oldest = min(record.sent_time for record in ack_eliciting_packets)
             candidate = oldest + (self.pto_timeout(packet_space=space.name) * (2**self.pto_count))
             deadline = candidate if deadline is None else min(deadline, candidate)
         if deadline is None:
@@ -321,10 +328,9 @@ class QuicLossRecovery(QuicRecoveryCongestionMixin):
         at = self.now() if now is None else now
         candidates: list[tuple[str, float]] = []
         for space in self.spaces.values():
-            ack_eliciting_packets = [record for record in space.outstanding.values() if record.ack_eliciting and record.in_flight]
-            if not ack_eliciting_packets:
+            oldest = space.oldest_in_flight()
+            if oldest is None:
                 continue
-            oldest = min(record.sent_time for record in ack_eliciting_packets)
             deadline = oldest + (self.pto_timeout(packet_space=space.name) * (2**self.pto_count))
             candidates.append((space.name, max(at, deadline)))
         return candidates

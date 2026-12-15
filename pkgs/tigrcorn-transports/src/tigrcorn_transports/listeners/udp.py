@@ -234,5 +234,14 @@ class UDPListener(BaseListener):
             self.batch_reader = None
         if self.transport is not None:
             self.transport.close()
+            protocol = self.protocol
             self.transport = None
             self.protocol = None
+            # Proactor transports can defer connection_lost past loop shutdown.
+            if protocol is not None:
+                current = asyncio.current_task()
+                tasks = [task for task in protocol.tasks if task is not current]
+                for task in tasks:
+                    task.cancel()
+                if tasks:
+                    await asyncio.gather(*tasks, return_exceptions=True)

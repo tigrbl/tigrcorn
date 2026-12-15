@@ -53,8 +53,11 @@ class _TigrCornServerHTTP11ServeMixin:
             return live
 
         send = HTTPResponseCollector(
+            single_body_limit=1024 * 1024,
             start_stream=start_stream if request.http_version == "1.1" and request.method != "HEAD" else None
         )
+        receive.response = send
+        receive.peer = (reader, writer)
         status = 500
         trailers: list[tuple[bytes, bytes]] = []
         try:
