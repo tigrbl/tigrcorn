@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .imports import *
+from tigrcorn_core.utils.bytes import encode_quic_varint
 
 
 class HTTP3ResponsesMixin:
@@ -27,13 +28,13 @@ class HTTP3ResponsesMixin:
             stream_id,
             [(b":status", str(status).encode("ascii")), *response_headers],
         )
-        payload = bytearray(encode_frame(FRAME_HEADERS, header_block))
+        payload = encode_frame(FRAME_HEADERS, header_block)
         if body:
-            payload.extend(encode_frame(FRAME_DATA, body))
+            payload = b"".join((payload, b"\x00", encode_quic_varint(len(body)), body))
         packets = [
             *self._flush_qpack_streams(session),
             *session.quic.send_stream_data_packets(
-                stream_id, bytes(payload), fin=end_stream
+                stream_id, payload, fin=end_stream
             ),
         ]
         self._reap_admission_streams(session)

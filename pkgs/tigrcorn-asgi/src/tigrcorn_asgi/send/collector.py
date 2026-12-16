@@ -185,7 +185,11 @@ class HTTPResponseCollector:
         if self.complete:
             raise ASGIProtocolError("response already completed")
         self._body_channel = "body"
-        chunk = bytes(message.get("body", b""))
+        chunk = message.get("body", b"")
+        if isinstance(chunk, memoryview) and (not chunk.c_contiguous or chunk.ndim != 1
+                or chunk.format != "B" or not isinstance(chunk.obj, bytes)):
+            raise ASGIProtocolError("expected an immutable contiguous byte view")
+        chunk = bytes(chunk)
         # A single immutable final body is already materialized. Keep a bounded
         # reference and let normal in-memory response processing calculate the tag.
         if (0 < len(chunk) <= self.single_body_limit and not self.body_parts

@@ -150,6 +150,11 @@ class HTTPResponseWriter:
         self._body_channel = "body"
 
         body = message.get("body", b"")
+        if isinstance(body, memoryview):
+            if (not body.c_contiguous or body.ndim != 1 or body.format != "B"
+                    or not isinstance(body.obj, bytes)):
+                raise ASGIProtocolError("expected an immutable contiguous byte view")
+            body = memoryview(body)
         more_body = bool(message.get("more_body", False))
         status_allows_body = response_allows_body(self.status)
         body_allowed = status_allows_body and not self.head_only
