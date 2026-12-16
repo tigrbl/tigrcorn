@@ -170,6 +170,19 @@ class _TigrCornServerHTTP11ServeMixin:
                             writer.write(serialize_http11_response_chunk(body))
                         writer.write(finalize_chunked_body(trailers))
                         await self._drain_writer(writer)
+                    elif status == 200 and len(body) >= 65536:
+                        # The response owns immutable bytes through the drain.
+                        if not any(name.lower() == b"content-length" for name, _ in headers):
+                            headers = [*headers, (b"content-length", str(len(body)).encode("ascii"))]
+                        writer.write(serialize_http11_response_head(
+                            status=status, headers=headers, keep_alive=request.keep_alive,
+                            server_header=self.config.server_header_value,
+                            include_date_header=self.config.include_date_header,
+                            default_headers=self.config.default_response_headers,
+                            alt_svc_values=configured_alt_svc_values(self.config, request_http_version=request.http_version),
+                        ))
+                        writer.write(body)
+                        await self._drain_writer(writer)
                     else:
                         writer.write(
                             serialize_http11_response_whole(
