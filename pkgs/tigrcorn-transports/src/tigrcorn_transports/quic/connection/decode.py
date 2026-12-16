@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .imports import *
+from bisect import bisect_right
 
 class QuicConnectionDecodeMixin:
     def suppress_pending_reset(self, stream_id: int) -> None:
@@ -109,35 +110,38 @@ class QuicConnectionDecodeMixin:
 
     def _mark_received(self, packet_space: str, packet_number: int) -> None:
         state = self._space_state(packet_space)
-        state.received_packets.add(packet_number)
-        state.received_packet_times[packet_number] = time.monotonic()
-        state.largest_received = max(state.largest_received, packet_number)
-        self._sync_packet_number_snapshot()
+        # Inclusive, ascending and disjoint. In-order reception only updates the tail.
+        ranges = state.received_ranges
+        if packet_number > state.largest_received:
+            if ranges and packet_number == state.largest_received + 1:
+                ranges[-1] = (ranges[-1][0], packet_number)
+            else:
+                ranges.append((packet_number, packet_number))
+            state.largest_received = packet_number
+            state.received_packet_times[packet_number] = time.monotonic()
+            self._sync_packet_number_snapshot()
+            return
+        pos = bisect_right(ranges, (packet_number, state.largest_received))
+        if pos and ranges[pos - 1][1] >= packet_number:
+            return
+        left = pos > 0 and ranges[pos - 1][1] == packet_number - 1
+        right = pos < len(ranges) and ranges[pos][0] == packet_number + 1
+        low = ranges[pos - 1][0] if left else packet_number
+        high = ranges[pos][1] if right else packet_number
+        ranges[pos - left:pos + right] = [(low, high)]
 
     def _build_ack_frame(self, packet_space: str) -> QuicAckFrame:
         state = self._space_state(packet_space)
-        if not state.received_packets:
+        ranges = state.received_ranges
+        if not ranges:
             raise ProtocolError('no packets available to acknowledge')
-        ordered = sorted(state.received_packets, reverse=True)
-        ranges: list[tuple[int, int]] = []
-        range_high = ordered[0]
-        range_low = ordered[0]
-        for packet_number in ordered[1:]:
-            if packet_number == range_low - 1:
-                range_low = packet_number
-                continue
-            ranges.append((range_low, range_high))
-            range_high = packet_number
-            range_low = packet_number
-        ranges.append((range_low, range_high))
-        largest_acked = ranges[0][1]
-        first_ack_range = ranges[0][1] - ranges[0][0]
-        ack_ranges: list[tuple[int, int]] = []
-        previous_low = ranges[0][0]
-        for range_low, range_high in ranges[1:]:
-            gap = previous_low - range_high - 2
-            ack_ranges.append((gap, range_high - range_low))
-            previous_low = range_low
+        previous_low, largest_acked = ranges[-1]
+        first_ack_range = largest_acked - previous_low
+        ack_ranges = []
+        for index in range(len(ranges) - 2, -1, -1):
+            low, high = ranges[index]
+            ack_ranges.append((previous_low - high - 2, high - low))
+            previous_low = low
         local_ack_delay_exponent = self.local_transport_parameters.ack_delay_exponent if self.local_transport_parameters is not None else 3
         received_at = state.received_packet_times.get(largest_acked)
         ack_delay = 0

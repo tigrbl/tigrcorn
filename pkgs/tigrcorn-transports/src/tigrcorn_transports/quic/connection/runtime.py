@@ -109,7 +109,7 @@ class QuicConnectionRuntimeMixin:
     def _acknowledgement_datagram(self, packet_space: str) -> bytes | None:
         normalized = self._recovery_space(packet_space)
         state = self._space_state(normalized)
-        if not state.received_packets:
+        if not state.received_ranges:
             self._clear_ack_schedule(normalized)
             return None
         raw = self.acknowledge(packet_space=normalized)

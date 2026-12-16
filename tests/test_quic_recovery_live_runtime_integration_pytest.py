@@ -106,3 +106,15 @@ def test_contiguous_ack_only_removes_covered_packets_and_retires_deadlines():
     assert not space.outstanding
     assert client.congestion.bytes_in_flight == 0
     assert client.next_runtime_deadline() is None
+
+
+def test_ack_ranges_merge_gaps_duplicates_and_isolate_spaces():
+    client, _ = _pair()
+    expected = set()
+    for n in [8, 10, 3, 9, 9, 4, 7, 6, 1, 0, 2, 5]:
+        client._mark_received("application", n)
+        expected.add(n)
+        assert client._build_ack_frame("application").acknowledged_packets() == sorted(expected)
+    client._mark_received("initial", 17)
+    assert client._build_ack_frame("initial").acknowledged_packets() == [17]
+    assert client._space_state("application").received_ranges == [(0, 10)]

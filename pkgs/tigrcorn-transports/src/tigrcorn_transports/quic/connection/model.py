@@ -148,7 +148,7 @@ class _PacketSpaceState:
     name: str
     send: int = 0
     largest_received: int = -1
-    received_packets: set[int] = field(default_factory=set)
+    received_ranges: list[tuple[int, int]] = field(default_factory=list)
     received_packet_times: dict[int, float] = field(default_factory=dict)
     crypto_send_offset: int = 0
     crypto_receive: _CryptoReassemblyBuffer = field(default_factory=_CryptoReassemblyBuffer)
