@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .imports import *
+from ..recovery.core import _GRANULARITY
 
 class QuicConnectionRuntimeMixin:
 
@@ -109,7 +110,7 @@ class QuicConnectionRuntimeMixin:
     def _acknowledgement_datagram(self, packet_space: str) -> bytes | None:
         normalized = self._recovery_space(packet_space)
         state = self._space_state(normalized)
-        if not state.received_packets:
+        if not state.received_ranges:
             self._clear_ack_schedule(normalized)
             return None
         raw = self.acknowledge(packet_space=normalized)
@@ -248,13 +249,11 @@ class QuicConnectionRuntimeMixin:
                 if space.loss_time is not None and space.loss_time <= at + 1e-9:
                     lost = path_state.recovery.detect_lost_packets(now=at, packet_space=packet_space)
                     self._on_packets_lost(path_key=path_key, packet_space=packet_space, lost_numbers=lost)
-            if path_state.recovery.pto_due_spaces(now=at):
-                self._build_pto_probe_specs(path_key=path_key)
             if path_key == self._active_path_key:
                 self._refresh_congestion_snapshot(path_state.recovery)
-        self._update_runtime_timers(now=at)
+        self._update_runtime_timers(now=at, check_probes=True)
 
-    def _update_runtime_timers(self, *, now: float | None = None) -> None:
+    def _update_runtime_timers(self, *, now: float | None = None, check_probes: bool = False) -> None:
         at = time.monotonic() if now is None else now
         # ACK deadlines are armed and cancelled by the ACK state transitions.
         for path_key, path_state in self._path_states.items():
@@ -264,8 +263,13 @@ class QuicConnectionRuntimeMixin:
                 elif (_TIMER_LOSS, path_key, packet_space) in self._timer_wheel._active:
                     self._timer_wheel.cancel(_TIMER_LOSS, path_key=path_key, packet_space=packet_space)
             pto_delay = path_state.recovery.next_pto_deadline(now=at)
+            # A receive pass only needs the individual PTO spaces when a probe is due.
+            if check_probes and pto_delay is not None and pto_delay <= _GRANULARITY:
+                self._build_pto_probe_specs(path_key=path_key)
+                pto_delay = path_state.recovery.next_pto_deadline(now=at)
             if pto_delay is None:
-                self._timer_wheel.cancel(_TIMER_PTO, path_key=path_key)
+                if (_TIMER_PTO, path_key, None) in self._timer_wheel._active:
+                    self._timer_wheel.cancel(_TIMER_PTO, path_key=path_key)
             else:
                 self._timer_wheel.schedule(_TIMER_PTO, at + pto_delay, path_key=path_key)
 

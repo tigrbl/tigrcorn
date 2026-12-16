@@ -85,6 +85,8 @@ class LiveHTTPMixin:
             if message["type"] != "http.response.body":
                 raise ProtocolError("expected response body")
             body = message.get("body", b"")
+            if isinstance(body, bytes) and 8192 < len(body) <= 65536:
+                body = memoryview(body)
             offset = 0
             while True:
                 if not await _wait_for_outbound_capacity(

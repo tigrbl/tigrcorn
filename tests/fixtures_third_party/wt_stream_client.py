@@ -78,6 +78,7 @@ async def probe_wt_stream(
     timeout: float = 5.0,
     local_cid: bytes = b"wtprobe1",
     child_payloads: tuple[bytes, ...] = (),
+    measure_child=None,
     datagram_payload: bytes | None = None,
     send_unidi: bool = False,
     burst_child_streams: bool = False,
@@ -118,7 +119,17 @@ async def probe_wt_stream(
         nonlocal datagrams_received
         states = []
         stream_events = []
-        data, _addr = await asyncio.wait_for(loop.sock_recvfrom(sock, 65536), timeout=timeout)
+        async with asyncio.timeout(timeout):
+            while True:
+                deadline = client.next_runtime_deadline() if measure_child and client.handshake_driver.complete else None
+                try:
+                    async with asyncio.timeout(deadline):
+                        data, _addr = await loop.sock_recvfrom(sock, 65536)
+                except TimeoutError:
+                    for datagram in client.take_pending_datagrams():
+                        send(datagram)
+                    continue
+                break
         datagrams_received += 1
         for event in client.receive_datagram(data):
             quic_events.append(event.kind)
@@ -131,7 +142,8 @@ async def probe_wt_stream(
                     state = None
                 if state is not None:
                     states.append((event.stream_id, state))
-        for datagram in client.take_handshake_datagrams():
+        outbound = client.take_pending_datagrams() if measure_child else client.take_handshake_datagrams()
+        for datagram in outbound:
             send(datagram)
         return states, stream_events
 
@@ -297,20 +309,31 @@ async def probe_wt_stream(
         else:
             for child_stream_id, child_data in zip(expected_child_streams, requested_payloads):
                 child_payload = encode_quic_varint(0x41) + encode_quic_varint(stream_id) + child_data
-                send(client.send_stream_data(child_stream_id, child_payload, fin=True))
+                if measure_child:
+                    measure_child(True)
+                    for pos in range(0, len(child_payload), 1000):
+                        send(client.send_stream_data(child_stream_id, child_payload[pos:pos + 1000],
+                                                     fin=pos + 1000 >= len(child_payload)))
+                        await asyncio.sleep(0)
+                else:
+                    send(client.send_stream_data(child_stream_id, child_payload, fin=True))
                 child_body = bytearray()
                 child_fin = False
-                for _attempt in range(12):
+                for _attempt in range(4096 if measure_child else 12):
                     _states, stream_events = await receive_once()
                     for event in stream_events:
                         if event.kind == "stream" and event.stream_id == child_stream_id:
                             child_body.extend(event.data)
                             child_fin = child_fin or event.fin
-                    if child_body or child_fin:
+                    if child_fin or (child_body and not measure_child):
                         break
                 stream_bodies[child_stream_id] = _decode_webtransport_bidi_response(
                     bytes(child_body), session_id=stream_id
                 )
+                if measure_child:
+                    if not child_fin:
+                        raise TimeoutError("missing WebTransport stream FIN")
+                    measure_child(False)
                 if child_stream_id == first_child_stream_id:
                     first_child_fin = child_fin
 

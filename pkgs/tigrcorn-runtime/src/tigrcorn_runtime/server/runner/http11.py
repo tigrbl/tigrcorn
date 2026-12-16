@@ -282,6 +282,7 @@ class _TigrCornServerHTTP11Mixin:
         }
         extensions["http.response.pathsend"] = {}
         extensions["tigr.http.response.buffer"] = {}
+        extensions["tigr.http.body.view"] = {}
         return extensions
 
     @staticmethod

@@ -113,6 +113,35 @@ class _WSAppSend:
         if text is not None and data is not None:
             raise RuntimeError('websocket.send cannot contain both text and bytes')
         runtime = self.state.get('permessage_deflate_runtime')
+        if isinstance(data, tuple):
+            if len(data) != 2 or not isinstance(data[0], bytes):
+                raise TypeError("expected binary prefix and payload")
+            prefix, payload = data
+            if isinstance(payload, memoryview):
+                if (not payload.c_contiguous or payload.ndim != 1 or payload.format != "B"
+                        or not isinstance(payload.obj, bytes)):
+                    raise TypeError("expected an immutable contiguous byte view")
+                payload = memoryview(payload)
+            elif not isinstance(payload, bytes):
+                raise TypeError("expected an immutable binary payload")
+            if runtime is None:
+                size = len(prefix) + len(payload)
+                if size < 126:
+                    header = bytes((0x82, size))
+                elif size <= 65535:
+                    header = b'\x82\x7e' + size.to_bytes(2, 'big')
+                else:
+                    header = b'\x82\x7f' + size.to_bytes(8, 'big')
+                parts = (header + prefix, payload)
+                if self.write_lock is None:
+                    self.writer.writelines(parts)
+                else:
+                    async with self.write_lock:
+                        self.writer.writelines(parts)
+                        await self.writer.drain()
+                self._record_activity()
+                return
+            data = b''.join(data)
         if text is not None:
             if runtime is not None:
                 await self._write(serialize_frame(OP_TEXT, runtime.compress_message(text.encode('utf-8')), rsv1=True))

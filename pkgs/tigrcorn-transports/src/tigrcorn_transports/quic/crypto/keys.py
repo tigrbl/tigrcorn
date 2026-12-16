@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from tigrcorn_core.errors import ProtocolError
 from tigrcorn_core.utils.bytes import xor_bytes
@@ -18,6 +18,7 @@ class QuicPacketProtectionKeys:
     key: bytes
     iv: bytes
     hp: bytes
+    _codec: tuple | None = field(default=None, init=False, repr=False, compare=False)
 
 
 # --- HKDF / QUIC-TLS key schedule -------------------------------------------------

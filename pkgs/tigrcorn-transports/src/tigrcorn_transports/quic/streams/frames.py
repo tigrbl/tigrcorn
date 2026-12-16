@@ -9,7 +9,7 @@ class QuicStreamFrame:
     stream_id: int
     offset: int = 0
     fin: bool = False
-    data: bytes = b''
+    data: bytes | memoryview = b''
 
 
 @dataclass(slots=True)

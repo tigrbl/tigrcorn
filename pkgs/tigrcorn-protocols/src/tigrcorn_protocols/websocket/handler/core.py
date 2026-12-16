@@ -63,6 +63,7 @@ class WebSocketConnectionHandler:
         self.server = server
         self.scheme = scheme
         self.scope_extensions = dict(scope_extensions or {})
+        self.scope_extensions["tigr.websocket.segments"] = {}
         self.metrics = metrics
         self.receive = QueueReceive(max_size=self.config.websocket.max_queue)
         self.accepted = asyncio.Event()

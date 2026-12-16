@@ -101,3 +101,26 @@ def test_protected_header_vectors(kind, size, token_size):
         if padding:
             packet.payload = packet.payload[:-1]
             assert len(packet.header_bytes()) + len(packet.payload) < minimum
+
+
+@pytest.mark.parametrize("width", [1, 2, 3, 4])
+@pytest.mark.parametrize("key_size", [16, 32])
+def test_selected_packet_backend_matches_portable_vectors(width, key_size):
+    from tigrcorn_core.errors import ProtocolError
+    from tigrcorn_transports.quic.crypto import packets
+    from tigrcorn_transports.quic.crypto.keys import QuicPacketProtectionKeys
+    from tigrcorn_transports.quic.connection.imports import protect_quic_packet, unprotect_quic_packet
+
+    keys = QuicPacketProtectionKeys(b"", b"k" * key_size, b"v" * 12, b"h" * key_size)
+    number = (1 << (8 * width)) - 2
+    header = bytes([0x40 + width - 1]) + b"abcdefgh" + number.to_bytes(width, "big")
+    params = dict(pn_offset=9, keys=keys)
+    for size in (32, 1500 - len(header) - 16, 1501):
+        body = bytes(size)
+        raw = protect_quic_packet(header, body, packet_number=number, **params)
+        assert raw == packets.protect_quic_packet(header, body, packet_number=number, **params)
+        assert unprotect_quic_packet(raw, largest_pn=number - 1, **params) == (header, number, body)
+        with pytest.raises(ProtocolError):
+            unprotect_quic_packet(raw[:-1] + bytes([raw[-1] ^ 1]), largest_pn=number - 1, **params)
+    with pytest.raises(ProtocolError):
+        unprotect_quic_packet(raw[:28], **params)

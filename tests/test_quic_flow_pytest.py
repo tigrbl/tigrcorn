@@ -155,7 +155,7 @@ def test_ack_delay_exponent_is_used_when_encoding_ack_frames():
     _client, server = _pair()
     server.local_transport_parameters = TransportParameters(ack_delay_exponent=4)
     server._mark_received(PACKET_SPACE_APPLICATION, 7)
-    server._space_state(PACKET_SPACE_APPLICATION).received_packet_times[7] = time.monotonic() - 0.032
+    server._space_state(PACKET_SPACE_APPLICATION).largest_received_at = time.monotonic() - 0.032
     ack = server._build_ack_frame(PACKET_SPACE_APPLICATION)
     assert ack.ack_delay >= 1500
 

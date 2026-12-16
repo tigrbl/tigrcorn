@@ -1,5 +1,6 @@
 import time
 import unittest
+from unittest.mock import patch
 
 from tigrcorn.config.defaults import default_config
 from tigrcorn.config.model import ListenerConfig
@@ -43,6 +44,9 @@ class QuicRecoveryLiveRuntimeIntegrationTests(unittest.TestCase):
         self.assertTrue(probes)
         self.assertGreater(client.recovery.pto_count, 0)
 
+    # Isolate packet-threshold loss. A scheduler pause can otherwise cause
+    # the second unacknowledged packet to cross the time threshold as well.
+    @patch("time.monotonic", new=lambda: 100.0)
     def test_ack_driven_datagram_loss_is_not_retransmitted(self):
         client, server = self._pair()
         packets = [client.send_datagram_frame(chunk) for chunk in (b'a', b'b', b'c', b'd')]
