@@ -335,7 +335,6 @@ class QuicConnectionReceiveMixin:
                 continue
         if ack_eliciting_received:
             self._schedule_ack(packet_space, immediate=packet_space in {PACKET_SPACE_INITIAL, PACKET_SPACE_HANDSHAKE})
-        self._run_loss_detection()
         return events
 
     def receive_datagram(self, data: bytes, *, addr: tuple[str, int] | None = None) -> list[QuicEvent]:
@@ -361,4 +360,6 @@ class QuicConnectionReceiveMixin:
             events.append(path_event)
         for packet in packets:
             events.extend(self._receive_single_packet(packet, addr=addr))
+        if events:
+            self._run_loss_detection()
         return events
