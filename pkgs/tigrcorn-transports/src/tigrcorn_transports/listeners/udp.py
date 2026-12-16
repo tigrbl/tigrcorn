@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 
 from tigrcorn_transports.udp.endpoint import UDPEndpoint
 from tigrcorn_transports.udp.packet import UDPPacket
-from tigrcorn_transports.udp.socketopts import configure_udp_socket
+from tigrcorn_transports.udp.socketopts import configure_udp_socket, configure_shared_listener
 
 from .base import BaseListener
 
@@ -42,6 +42,7 @@ class _UDPProtocol(asyncio.DatagramProtocol):
         sock = transport.get_extra_info("socket")
         if sock is not None:
             configure_udp_socket(sock)
+            configure_shared_listener(sock)
         self.endpoint = UDPEndpoint(transport=transport, local_addr=sockname)
         queues = [
             self.urgent_queue,
