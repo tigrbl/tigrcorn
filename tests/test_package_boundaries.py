@@ -22,7 +22,7 @@ def test_server_and_contract_adapter_pin_the_same_contract() -> None:
     for path in (ROOT, ROOT / "pkgs" / "tigrcorn-contract"):
         dependencies = _load_pyproject(path / "pyproject.toml")["project"]["dependencies"]
         pins = [item for item in dependencies if item.startswith("tigr-asgi-contract")]
-        assert pins == ["tigr-asgi-contract==0.3.7"]
+        assert pins == ["tigr-asgi-contract==0.3.8"]
 
 
 def test_workspace_declares_all_target_packages() -> None:

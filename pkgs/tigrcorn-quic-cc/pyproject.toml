@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tigrcorn-quic-cc"
-version = "0.3.22"
+version = "0.3.23.dev1"
 description = "Versioned congestion-controller contracts and provider discovery for Tigrcorn QUIC transports."
 readme = "README.md"
 requires-python = ">=3.11,<3.16"
