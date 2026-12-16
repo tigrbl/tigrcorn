@@ -118,3 +118,17 @@ def test_ack_ranges_merge_gaps_duplicates_and_isolate_spaces():
     client._mark_received("initial", 17)
     assert client._build_ack_frame("initial").acknowledged_packets() == [17]
     assert client._space_state("application").received_ranges == [(0, 10)]
+
+
+def test_ack_retirement_never_readmits_an_old_packet_or_changes_delay():
+    client, _ = _pair()
+    for n in range(0, 1000, 2):
+        assert client._mark_received("application", n)
+    state = client._space_state("application")
+    timestamp = state.largest_received_at
+    assert len(state.received_ranges) == 64
+    assert not client._mark_received("application", 2)
+    assert not client._mark_received("application", 998)
+    assert client._mark_received("application", 997)
+    assert state.largest_received_at == timestamp
+    assert client._build_ack_frame("application").acknowledged_packets()[-3:] == [996, 997, 998]
