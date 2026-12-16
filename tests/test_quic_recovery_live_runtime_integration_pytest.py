@@ -88,3 +88,21 @@ def test_handler_defers_and_flushes_recovery_blocked_datagrams():
     handler._flush_pending_outbound(session, endpoint)
     assert len(endpoint.sent) == 1
     assert session.pending_outbound == []
+
+
+def test_contiguous_ack_only_removes_covered_packets_and_retires_deadlines():
+    from tigrcorn_transports.quic.streams.frames import QuicAckFrame
+
+    client, _ = _pair()
+    for index in range(3):
+        client.send_stream_data(0, b"x", fin=False)
+    client._handle_ack_frame(QuicAckFrame(largest_acked=1, first_ack_range=1),
+                             packet_space=PACKET_SPACE_APPLICATION)
+    space = client.recovery.spaces[PACKET_SPACE_APPLICATION]
+    assert set(space.outstanding) == {2}
+    client._handle_ack_frame(QuicAckFrame(largest_acked=2, first_ack_range=2),
+                             packet_space=PACKET_SPACE_APPLICATION)
+    client._run_loss_detection()
+    assert not space.outstanding
+    assert client.congestion.bytes_in_flight == 0
+    assert client.next_runtime_deadline() is None

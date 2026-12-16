@@ -213,6 +213,7 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
             receive = HTTPRequestReceive(request.body, trailers=request_trailers, trailer_policy=self.config.http.trailer_policy)
 
         send = HTTPResponseCollector(
+            generate_etag=self.config.http.etag_generation == "automatic",
             single_body_limit=1024 * 1024,
             start_stream=partial(self._start_http_stream, session, stream_id, endpoint) if stream_id in session.http_inputs and request.method != "HEAD" else None
         )
@@ -261,7 +262,7 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
                             content_coding_policy=self.config.http.content_coding_policy,
                             supported_codings=tuple(self.config.http.content_codings),
                             apply_content_coding=True,
-                            generate_etag=True,
+                            generate_etag=self.config.http.etag_generation == "automatic",
                         )
                         status = processed.status
                         headers = processed.headers
@@ -289,7 +290,7 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
                         content_coding_policy=self.config.http.content_coding_policy,
                         supported_codings=tuple(self.config.http.content_codings),
                         apply_content_coding=True,
-                        generate_etag=True,
+                        generate_etag=self.config.http.etag_generation == "automatic",
                     )
                     status = processed.status
                     headers = processed.headers

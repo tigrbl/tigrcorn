@@ -24,35 +24,24 @@ class QuicStreamState:
     receive_state: 'QuicStreamReceiveState' = field(init=False)
     credit_released: bool = False
 
+    initiated_by_client: bool = field(init=False, repr=False)
+    unidirectional: bool = field(init=False, repr=False)
+    local_initiated: bool = field(init=False, repr=False)
+    peer_initiated: bool = field(init=False, repr=False)
+    can_send: bool = field(init=False, repr=False)
+    can_receive: bool = field(init=False, repr=False)
+
     def __post_init__(self) -> None:
         if self.stream_id < 0:
             raise ProtocolError('negative QUIC stream id')
+        self.initiated_by_client = not (self.stream_id & 1)
+        self.unidirectional = bool(self.stream_id & 2)
+        self.local_initiated = self.initiated_by_client == self.local_is_client
+        self.peer_initiated = not self.local_initiated
+        self.can_send = not (self.unidirectional and self.peer_initiated)
+        self.can_receive = not (self.unidirectional and self.local_initiated)
         self.send_state = QuicStreamSendState.READY if self.can_send else QuicStreamSendState.DISABLED
         self.receive_state = QuicStreamReceiveState.RECV if self.can_receive else QuicStreamReceiveState.DISABLED
-
-    @property
-    def initiated_by_client(self) -> bool:
-        return stream_is_client_initiated(self.stream_id)
-
-    @property
-    def unidirectional(self) -> bool:
-        return stream_is_unidirectional(self.stream_id)
-
-    @property
-    def local_initiated(self) -> bool:
-        return stream_is_local_initiated(self.stream_id, local_is_client=self.local_is_client)
-
-    @property
-    def peer_initiated(self) -> bool:
-        return not self.local_initiated
-
-    @property
-    def can_send(self) -> bool:
-        return not (self.unidirectional and self.peer_initiated)
-
-    @property
-    def can_receive(self) -> bool:
-        return not (self.unidirectional and self.local_initiated)
 
     @property
     def send_terminal(self) -> bool:

@@ -224,9 +224,11 @@ class QuicOperationalSecurityRuntime:
             attempted_send_bytes=len(packet) if attempted_send_bytes is None else attempted_send_bytes,
             address_validated=address_validated,
         )
-        self._append_event(
+        # This fixed event schema never needs the connection ID. Keep generic
+        # redaction for caller-supplied events and retain the same evidence.
+        self._events.append(
             {
-                "connection_id": packet[:8].hex(),
+                "connection_id": "[redacted]",
                 "event": "packet_received",
                 "packet_size": len(packet),
                 "peer_address": [endpoint[0], endpoint[1]],

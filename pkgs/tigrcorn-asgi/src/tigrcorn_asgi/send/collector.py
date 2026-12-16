@@ -45,6 +45,7 @@ class HTTPResponseCollector:
     body_segments: list[BodySegment] = field(default_factory=list)
     uses_streamed_body: bool = False
     spool_threshold: int = field(default_factory=_default_spool_threshold)
+    generate_etag: bool = field(default=True, kw_only=True)
     single_body_limit: int = field(default=0, kw_only=True)
     body_length: int = 0
     _body_digest: object = field(default_factory=lambda: hashlib.blake2s(digest_size=16), repr=False)
@@ -56,12 +57,15 @@ class HTTPResponseCollector:
         if not chunk:
             return
         self.body_length += len(chunk)
-        self._body_digest.update(chunk)
+        if self.generate_etag:
+            self._body_digest.update(chunk)
 
     def has_spooled_body(self) -> bool:
         return self._spool_path is not None
 
-    def generated_entity_tag(self) -> bytes:
+    def generated_entity_tag(self) -> bytes | None:
+        if not self.generate_etag:
+            return None
         if self._body_digest is None:
             self._body_digest = hashlib.blake2s(self.body_parts[0], digest_size=16)
         return format_strong_etag(self._body_digest.hexdigest().encode("ascii"))
@@ -165,6 +169,8 @@ class HTTPResponseCollector:
         if type(buffer) is not bool:
             raise ASGIProtocolError("tigr.http.response.buffer must be boolean")
         self.status = status
+        if self.generate_etag and any(k.lower() == b"etag" for k, _ in headers):
+            self.generate_etag = False
         if buffer:
             self.single_body_limit = 0
             self.start_stream = None

@@ -31,12 +31,13 @@ from tigrcorn.transports.quic import QuicConnection
 from tigrcorn.utils.headers import get_header
 
 
-async def _start_server(app, *, http_versions: list[str], transport: str = 'tcp'):
+async def _start_server(app, *, http_versions: list[str], transport: str = 'tcp', generation='automatic'):
     kwargs = {
         'host': '127.0.0.1',
         'port': 0,
         'lifespan': 'off',
         'http_versions': http_versions,
+        'config': {'http': {'etag_generation': generation}},
     }
     if transport == 'udp':
         kwargs.update({'transport': 'udp', 'protocols': ['http3'], 'quic_secret': b'shared'})
@@ -311,7 +312,8 @@ async def test_http11_generates_etag_and_honors_if_none_match():
 
 
 @pytest.mark.asyncio
-async def test_http2_head_preserves_content_length_and_suppresses_body():
+@pytest.mark.parametrize("generation", ["automatic", "provided"])
+async def test_http2_head_preserves_content_length_and_suppresses_body(generation):
     async def app(scope, receive, send):
         await receive()
         await send(
@@ -323,7 +325,7 @@ async def test_http2_head_preserves_content_length_and_suppresses_body():
         )
         await send({'type': 'http.response.body', 'body': b'hello', 'more_body': False})
 
-    server, port = await _start_server(app, http_versions=['2'])
+    server, port = await _start_server(app, http_versions=['2'], generation=generation)
     try:
         reader, writer = await asyncio.open_connection('127.0.0.1', port)
         writer.write(H2_PREFACE)
@@ -342,7 +344,7 @@ async def test_http2_head_preserves_content_length_and_suppresses_body():
         response_headers, body = await _read_h2_response(reader)
         assert (b'content-length', b'5') in response_headers
         assert body == b''
-        assert dict(response_headers).get(b'etag') is not None
+        assert (b'etag' in dict(response_headers)) == (generation == 'automatic')
         writer.close()
         await writer.wait_closed()
     finally:
@@ -350,12 +352,20 @@ async def test_http2_head_preserves_content_length_and_suppresses_body():
 
 
 @pytest.mark.asyncio
-async def test_http3_range_request_returns_partial_response():
+@pytest.mark.parametrize("generation", ["automatic", "provided"])
+@pytest.mark.parametrize("static", [True, False])
+async def test_http3_range_request_returns_partial_response(generation, static):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / 'hello.txt').write_text('hello world', encoding='utf-8')
-        app = StaticFilesApp(root)
-        server, port = await _start_server(app, http_versions=['3'], transport='udp')
+        if static:
+            app = StaticFilesApp(root)
+        else:
+            async def app(scope, receive, send):
+                await receive()
+                await send({"type": "http.response.start", "status": 200})
+                await send({"type": "http.response.body", "body": b"hello world"})
+        server, port = await _start_server(app, http_versions=['3'], transport='udp', generation=generation)
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.setblocking(False)
         client = QuicConnection(is_client=True, secret=b'shared', local_cid=b'cli-range')
@@ -380,9 +390,41 @@ async def test_http3_range_request_returns_partial_response():
             )
             sock.sendto(client.send_stream_data(0, request_payload, fin=True), ('127.0.0.1', port))
             response_headers, body = await _read_h3_response(sock, core, client)
+            assert (b"etag" in dict(response_headers)) == (static or generation == "automatic")
             assert (b':status', b'206') in response_headers
             assert (b'content-range', b'bytes 6-10/11') in response_headers
             assert body == b'world'
         finally:
             sock.close()
             await server.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("supplied", [True, False])
+@pytest.mark.parametrize("size", [65536, 1048577])
+async def test_http11_provided_etag(supplied, size):
+    data = b"x" * size
+    headers = [(b"etag", b'"version"')] if supplied else []
+
+    async def app(scope, receive, send):
+        await receive()
+        await send({"type": "http.response.start", "status": 200, "headers": headers})
+        await send({"type": "http.response.body", "body": data})
+
+    server, port = await _start_server(app, http_versions=["1.1"], generation="provided")
+    try:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(b'GET / HTTP/1.1\r\nHost: localhost\r\n\r\n')
+        await writer.drain()
+        _, fields, body = await _read_http1_response(reader)
+        assert body == data
+        assert fields.get(b"etag") == (b'"version"' if supplied else None)
+        if supplied:
+            writer.write(b'GET / HTTP/1.1\r\nHost: localhost\r\nIf-None-Match: "version"\r\n\r\n')
+            await writer.drain()
+            head = await reader.readuntil(b"\r\n\r\n")
+            assert head.startswith(b"HTTP/1.1 304")
+        writer.close()
+        await writer.wait_closed()
+    finally:
+        await server.close()

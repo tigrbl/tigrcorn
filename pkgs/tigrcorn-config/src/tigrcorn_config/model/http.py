@@ -53,6 +53,7 @@ class HTTPConfig:
     alt_svc_auto: bool = False
     alt_svc_max_age: int = 86_400
     alt_svc_persist: bool = False
+    etag_generation: Literal["automatic", "provided"] = "automatic"
 
 
 @dataclass(slots=True)

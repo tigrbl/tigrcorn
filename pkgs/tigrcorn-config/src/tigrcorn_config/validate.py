@@ -134,6 +134,8 @@ def validate_config(config: ServerConfig) -> None:
 
     if config.http.connect_policy not in {"relay", "deny", "allowlist"}:
         raise ConfigError(f"unsupported connect_policy: {config.http.connect_policy!r}")
+    if config.http.etag_generation not in ("automatic", "provided"):
+        raise ConfigError(f"unsupported etag_generation: {config.http.etag_generation!r}")
     if config.http.trailer_policy not in {"pass", "drop", "strict"}:
         raise ConfigError(f"unsupported trailer_policy: {config.http.trailer_policy!r}")
     if config.http.content_coding_policy not in {"allowlist", "identity-only", "strict"}:

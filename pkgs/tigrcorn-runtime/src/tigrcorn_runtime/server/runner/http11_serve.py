@@ -53,6 +53,7 @@ class _TigrCornServerHTTP11ServeMixin:
             return live
 
         send = HTTPResponseCollector(
+            generate_etag=self.config.http.etag_generation == "automatic",
             single_body_limit=1024 * 1024,
             start_stream=start_stream if request.http_version == "1.1" and request.method != "HEAD" else None
         )
@@ -114,7 +115,7 @@ class _TigrCornServerHTTP11ServeMixin:
                             content_coding_policy=self.config.http.content_coding_policy,
                             supported_codings=tuple(self.config.http.content_codings),
                             apply_content_coding=True,
-                            generate_etag=True,
+                            generate_etag=self.config.http.etag_generation == "automatic",
                             trailers_present=bool(trailers) and request.method.upper() != 'HEAD',
                         )
                         status = processed.status
@@ -143,7 +144,7 @@ class _TigrCornServerHTTP11ServeMixin:
                         content_coding_policy=self.config.http.content_coding_policy,
                         supported_codings=tuple(self.config.http.content_codings),
                         apply_content_coding=True,
-                        generate_etag=True,
+                        generate_etag=self.config.http.etag_generation == "automatic",
                         trailers_present=bool(trailers) and request.method.upper() != 'HEAD',
                     )
                     status = processed.status
@@ -168,6 +169,19 @@ class _TigrCornServerHTTP11ServeMixin:
                         if body:
                             writer.write(serialize_http11_response_chunk(body))
                         writer.write(finalize_chunked_body(trailers))
+                        await self._drain_writer(writer)
+                    elif status == 200 and len(body) >= 65536:
+                        # The response owns immutable bytes through the drain.
+                        if not any(name.lower() == b"content-length" for name, _ in headers):
+                            headers = [*headers, (b"content-length", str(len(body)).encode("ascii"))]
+                        writer.write(serialize_http11_response_head(
+                            status=status, headers=headers, keep_alive=request.keep_alive,
+                            server_header=self.config.server_header_value,
+                            include_date_header=self.config.include_date_header,
+                            default_headers=self.config.default_response_headers,
+                            alt_svc_values=configured_alt_svc_values(self.config, request_http_version=request.http_version),
+                        ))
+                        writer.write(body)
                         await self._drain_writer(writer)
                     else:
                         writer.write(

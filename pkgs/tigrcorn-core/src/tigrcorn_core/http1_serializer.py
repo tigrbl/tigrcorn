@@ -187,7 +187,7 @@ def serialize_http11_response_whole(
 
 
 def serialize_http11_response_chunk(chunk: bytes) -> bytes:
-    return f"{len(chunk):X}".encode("ascii") + b"\r\n" + chunk + b"\r\n"
+    return b"".join((f"{len(chunk):X}\r\n".encode("ascii"), chunk, b"\r\n"))
 
 
 
