@@ -158,13 +158,25 @@ class QuicConnectionRuntimeMixin:
             if meta is not None:
                 self._wire_datagram_packets.pop(meta.raw, None)
         self._on_packets_lost(path_key=path_key, packet_space=packet_space, lost_numbers=lost)
-        if path_key == self._active_path_key:
-            self._refresh_congestion_snapshot(recovery)
+        # The receive loop publishes the active snapshot after loss detection.
 
     def _handle_ack_frame(self, frame: QuicAckFrame, *, packet_space: str) -> None:
         normalized = self._recovery_space(packet_space)
-        acked = frame.acknowledged_packets() or [frame.largest_acked]
-        self.last_acked = max(self.last_acked, max(acked))
+        if not frame.ack_ranges and frame.first_ack_range >= 0:
+            # ACK ranges often cover a long prefix already removed from recovery.
+            low = max(0, frame.largest_acked - frame.first_ack_range)
+            high = frame.largest_acked
+            self.last_acked = max(self.last_acked, high)
+            if high - low > len(self._sent_packets):
+                acked = [n for space, n in self._sent_packets if space == normalized and low <= n <= high]
+                if not acked:
+                    # Preserve duplicate ACK handling without expanding the range.
+                    acked = [high]
+            else:
+                acked = range(low, high + 1)
+        else:
+            acked = frame.acknowledged_packets() or [frame.largest_acked]
+            self.last_acked = max(self.last_acked, max(acked))
         ack_delay_exponent = self.peer_transport_parameters.ack_delay_exponent if self.peer_transport_parameters is not None else 3
         ack_delay = float(frame.ack_delay * (1 << ack_delay_exponent)) / 1_000_000 if frame.ack_delay else 0.0
         by_path: dict[Any, list[int]] = {}
@@ -174,7 +186,7 @@ class QuicConnectionRuntimeMixin:
                 continue
             by_path.setdefault(meta.path_key, []).append(packet_number)
         if not by_path:
-            by_path[self._active_path_key] = acked
+            by_path[self._active_path_key] = list(acked)
         for path_key, packet_numbers in by_path.items():
             self._handle_ack_for_path(
                 path_key=path_key,
