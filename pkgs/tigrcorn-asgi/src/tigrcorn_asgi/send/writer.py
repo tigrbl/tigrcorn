@@ -178,12 +178,7 @@ class HTTPResponseWriter:
         if self.finished:
             raise ASGIProtocolError("response body sent after response completion")
         if body and body_allowed:
-            if self.chunked and len(body) >= 65536:
-                self.writer.write(f"{len(body):X}\r\n".encode("ascii"))
-                self.writer.write(body)
-                self.writer.write(b"\r\n")
-            else:
-                self.writer.write(serialize_http11_response_chunk(body) if self.chunked else body)
+            self.writer.write(serialize_http11_response_chunk(body) if self.chunked else body)
         if not more_body:
             if self.chunked:
                 self.writer.write(finalize_chunked_body())
@@ -242,12 +237,7 @@ class HTTPResponseWriter:
         self.writer.write(raw_head)
         self.started = True
         if body and body_allowed:
-            if self.chunked and len(body) >= 65536:
-                self.writer.write(f"{len(body):X}\r\n".encode("ascii"))
-                self.writer.write(body)
-                self.writer.write(b"\r\n")
-            else:
-                self.writer.write(serialize_http11_response_chunk(body) if self.chunked else body)
+            self.writer.write(serialize_http11_response_chunk(body) if self.chunked else body)
         if not more_body:
             if self.chunked:
                 self.writer.write(finalize_chunked_body())
