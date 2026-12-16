@@ -12,14 +12,13 @@ def encode_frame(frame: QuicFrame) -> bytes:
         return encode_quic_varint(FRAME_PING)
     if isinstance(frame, QuicStreamFrame):
         flags = 0x02 | (0x01 if frame.fin else 0)
-        payload = bytearray()
-        payload.extend(encode_quic_varint(FRAME_STREAM | flags | (0x04 if frame.offset else 0x00)))
-        payload.extend(encode_quic_varint(frame.stream_id))
-        if frame.offset:
-            payload.extend(encode_quic_varint(frame.offset))
-        payload.extend(encode_quic_varint(len(frame.data)))
-        payload.extend(frame.data)
-        return bytes(payload)
+        return b"".join((
+            encode_quic_varint(FRAME_STREAM | flags | (0x04 if frame.offset else 0x00)),
+            encode_quic_varint(frame.stream_id),
+            encode_quic_varint(frame.offset) if frame.offset else b"",
+            encode_quic_varint(len(frame.data)),
+            frame.data,
+        ))
     if isinstance(frame, QuicAckFrame):
         payload = bytearray()
         payload.extend(encode_quic_varint(FRAME_ACK))

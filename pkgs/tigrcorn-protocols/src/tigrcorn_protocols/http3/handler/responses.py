@@ -30,11 +30,11 @@ class HTTP3ResponsesMixin:
         )
         payload = encode_frame(FRAME_HEADERS, header_block)
         if body:
-            payload = b"".join((payload, b"\x00", encode_quic_varint(len(body)), body))
+            payload += b"\x00" + encode_quic_varint(len(body))
         packets = [
             *self._flush_qpack_streams(session),
             *session.quic.send_stream_data_packets(
-                stream_id, payload, fin=end_stream
+                stream_id, body, prefix=payload, fin=end_stream
             ),
         ]
         self._reap_admission_streams(session)
@@ -128,8 +128,8 @@ class HTTP3ResponsesMixin:
         *,
         end_stream: bool,
     ) -> list[bytes]:
-        payload = encode_frame(FRAME_DATA, data) if data else b""
+        prefix = b"\x00" + encode_quic_varint(len(data)) if data else b""
         return [
             *self._flush_qpack_streams(session),
-            *session.quic.send_stream_data_packets(stream_id, payload, fin=end_stream),
+            *session.quic.send_stream_data_packets(stream_id, data, prefix=prefix, fin=end_stream),
         ]

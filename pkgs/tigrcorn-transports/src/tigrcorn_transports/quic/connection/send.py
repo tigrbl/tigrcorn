@@ -92,30 +92,50 @@ class QuicConnectionSendMixin(QuicConnectionSendMixinEncoding):
         return packet
 
     def send_stream_data_packets(
-        self, stream_id: int, data: bytes, *, fin: bool = False
+        self, stream_id: int, data: bytes | memoryview, *, fin: bool = False, prefix: bytes = b""
     ) -> list[bytes]:
-        """Encode STREAM data into MTU-safe 1-RTT packets."""
+        """Packetize a logical prefix and payload with one credit check and FIN."""
+        if not isinstance(prefix, bytes):
+            raise TypeError("stream prefix must be bytes")
+        if isinstance(data, memoryview):
+            if (not data.c_contiguous or data.ndim != 1 or data.format != "B"
+                    or not isinstance(data.obj, bytes)):
+                raise TypeError("expected an immutable contiguous byte view")
+            # Recovery must own a separate export after the caller releases its view.
+            data = memoryview(data) if len(data.obj) <= 65536 else bytes(data)
+        elif not isinstance(data, bytes):
+            data = bytes(data)
+        total = len(prefix) + len(data)
         try:
             stream_state = self.streams.ensure_send_stream(stream_id)
         except ProtocolError:
             self._queue_streams_blocked_if_needed(stream_id)
             raise
         self._prepare_stream_window(stream_id)
-        if data and not self.flow.can_send(stream_id, len(data)):
-            self._queue_flow_blocked_frames(stream_id, len(data))
+        if total and not self.flow.can_send(stream_id, total):
+            self._queue_flow_blocked_frames(stream_id, total)
             raise ProtocolError('insufficient QUIC flow-control credit')
 
         packets: list[bytes] = []
         cursor = 0
         budget = self._effective_send_datagram_size()
-        while cursor < len(data) or not packets:
+        if budget < len(data) <= 65536 and isinstance(data, bytes):
+            data = memoryview(data)
+        prefix_size = len(prefix)
+        while cursor < total or not packets:
             capacity = self._stream_capacity(budget, stream_id, stream_state.send_offset)
-            if capacity < 0 or (cursor < len(data) and capacity == 0):
+            if capacity < 0 or (cursor < total and capacity == 0):
                 raise ProtocolError(
                     'effective UDP payload ceiling cannot carry a QUIC STREAM frame'
                 )
-            chunk = data[cursor:cursor + capacity]
-            chunk_fin = fin and cursor + len(chunk) == len(data)
+            start = cursor - prefix_size
+            if start >= 0:
+                chunk = data[start:start + capacity]
+            elif start + capacity <= 0:
+                chunk = prefix[cursor:cursor + capacity]
+            else:
+                chunk = b"".join((prefix[cursor:], data[:start + capacity]))
+            chunk_fin = fin and cursor + len(chunk) == total
             offset = stream_state.reserve_send(chunk, fin=chunk_fin)
             if chunk:
                 self.flow.consume_send(stream_id, len(chunk))

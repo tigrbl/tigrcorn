@@ -3,6 +3,7 @@ from __future__ import annotations
 from tigrcorn_asgi.scopes.identity import bind_connection, stream_request_id, transport_identity
 
 from .imports import *
+from tigrcorn_core.utils.bytes import encode_quic_varint
 from functools import partial
 from .live_http import LiveHTTPMixin
 
@@ -338,15 +339,17 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
             header_block = session.h3.encode_headers(stream_id, header_lines)
             frame_payload.extend(encode_frame(FRAME_HEADERS, header_block))
             if body:
-                frame_payload.extend(encode_frame(FRAME_DATA, body))
+                frame_payload.extend(b"\x00" + encode_quic_varint(len(body)))
             if trailers:
+                frame_payload.extend(body)
+                body = b""
                 trailer_block = session.h3.encode_headers(stream_id, list(trailers))
                 frame_payload.extend(encode_frame(FRAME_HEADERS, trailer_block))
             self.access_logger.log_http(client, request.method, request.path, status, 'HTTP/3')
             self.sessions[session.addr] = session
             if self.metrics is not None:
                 self.metrics.http3_request_served()
-            return [*self._flush_qpack_streams(session), *session.quic.send_stream_data_packets(stream_id, bytes(frame_payload), fin=True)]
+            return [*self._flush_qpack_streams(session), *session.quic.send_stream_data_packets(stream_id, body, prefix=bytes(frame_payload), fin=True)]
         finally:
             if self.connection_inventory is not None and inventory_session_id is not None:
                 self.connection_inventory.increment_session_counter(inventory_session_id, 'responses')
