@@ -1255,19 +1255,19 @@ wheels = [
 
 [[package]]
 name = "tigr-asgi-contract"
-version = "0.3.7"
+version = "0.3.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3b/b6/aeb81fea0b214dcb60937a5c0f8b99526bdb5b817ccca078ca943633d927/tigr_asgi_contract-0.3.7.tar.gz", hash = "sha256:8b74cfae1427f18cf5dcc06bcd583fe802dca796cb32be0c630fb95d21837358", size = 37364, upload-time = "2026-12-14T08:24:12.208Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fc/c5/47e003ff0b00105660ad1b09cccbe6742a897947b3c887e7cf109ac0cef4/tigr_asgi_contract-0.3.8.tar.gz", hash = "sha256:200f327c56fddcbdefeb26a60589b2ac4261d68b3b176b5438fb111509f3648b", size = 37790, upload-time = "2026-12-16T16:59:44.145Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d7/49/7ec98bc63228a6ee7daa5fa81ca62d41eaaa981860f7574f82509dfda97f/tigr_asgi_contract-0.3.7-py3-none-any.whl", hash = "sha256:7478b9620f88e4938ddce42baab1b3366015da08a8190f703e9b6a5279ca8457", size = 38265, upload-time = "2026-12-14T08:24:11.044Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/73/acf9a60846a9b87298a2e31145cd0d50ab5fb8880cf8589d551905c3090d/tigr_asgi_contract-0.3.8-py3-none-any.whl", hash = "sha256:6ad4aa95edaeafba350dd87eaad9ec17399e0bbf6534aec741420e03a8501c3f", size = 38968, upload-time = "2026-12-16T16:59:43.02Z" },
 ]
 
 [[package]]
 name = "tigrcorn"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "." }
 dependencies = [
     { name = "tigr-asgi-contract" },
@@ -1377,7 +1377,7 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0" },
     { name = "pyyaml", marker = "extra == 'full-featured'", specifier = ">=6.0" },
     { name = "ssot-registry", marker = "extra == 'dev'", specifier = ">=0.3.1,<0.4" },
-    { name = "tigr-asgi-contract", specifier = "==0.3.7" },
+    { name = "tigr-asgi-contract", specifier = "==0.3.8" },
     { name = "tigrcorn-asgi", editable = "pkgs/tigrcorn-asgi" },
     { name = "tigrcorn-certification", editable = "pkgs/tigrcorn-certification" },
     { name = "tigrcorn-compat", editable = "pkgs/tigrcorn-compat" },
@@ -1425,7 +1425,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-asgi"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-asgi" }
 dependencies = [
     { name = "tigrcorn-core" },
@@ -1448,7 +1448,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-certification"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-certification" }
 dependencies = [
     { name = "aioquic" },
@@ -1487,7 +1487,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-compat"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-compat" }
 dependencies = [
     { name = "tigrcorn-asgi" },
@@ -1516,7 +1516,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-config"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-config" }
 dependencies = [
     { name = "tigrcorn-core" },
@@ -1548,7 +1548,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-contract"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-contract" }
 dependencies = [
     { name = "tigr-asgi-contract" },
@@ -1564,7 +1564,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "tigr-asgi-contract", specifier = "==0.3.7" },
+    { name = "tigr-asgi-contract", specifier = "==0.3.8" },
     { name = "tigrcorn-asgi", editable = "pkgs/tigrcorn-asgi" },
     { name = "tigrcorn-core", editable = "pkgs/tigrcorn-core" },
 ]
@@ -1577,7 +1577,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-core"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-core" }
 
 [package.dev-dependencies]
@@ -1596,7 +1596,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-http"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-http" }
 dependencies = [
     { name = "tigrcorn-asgi" },
@@ -1632,7 +1632,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-observability"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-observability" }
 dependencies = [
     { name = "tigrcorn-config" },
@@ -1659,7 +1659,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-protocols"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-protocols" }
 dependencies = [
     { name = "tigrcorn-asgi" },
@@ -1692,7 +1692,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-quic-cc"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-quic-cc" }
 
 [package.dev-dependencies]
@@ -1711,7 +1711,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-quic-cc-reno"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-quic-cc-reno" }
 dependencies = [
     { name = "tigrcorn-quic-cc" },
@@ -1734,7 +1734,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-runtime"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-runtime" }
 dependencies = [
     { name = "tigrcorn-asgi" },
@@ -1784,7 +1784,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-security"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-security" }
 dependencies = [
     { name = "tigrcorn-config" },
@@ -1818,7 +1818,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-static"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-static" }
 dependencies = [
     { name = "tigrcorn-asgi" },
@@ -1847,7 +1847,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-transports"
-version = "0.3.22"
+version = "0.3.23.dev1"
 source = { editable = "pkgs/tigrcorn-transports" }
 dependencies = [
     { name = "cryptography" },
