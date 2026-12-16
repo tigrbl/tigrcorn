@@ -29,7 +29,7 @@ def decode_u24(data: bytes) -> int:
 def xor_bytes(left: bytes, right: bytes) -> bytes:
     if len(left) != len(right):
         raise ValueError("buffers must have equal length")
-    return bytes(a ^ b for a, b in zip(left, right))
+    return (int.from_bytes(left, "big") ^ int.from_bytes(right, "big")).to_bytes(len(left), "big")
 
 
 def encode_quic_varint(value: int) -> bytes:

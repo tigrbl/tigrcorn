@@ -100,7 +100,7 @@ def protect_quic_packet(
 ) -> bytes:
     nonce = packet_nonce(keys.iv, packet_number)
     ciphertext, tag = aes_gcm_encrypt(keys.key, nonce, plaintext, aad=header)
-    return apply_header_protection(header + ciphertext + tag, pn_offset=pn_offset, hp_key=keys.hp)
+    return apply_header_protection(b"".join((header, ciphertext, tag)), pn_offset=pn_offset, hp_key=keys.hp)
 
 
 

@@ -98,7 +98,7 @@ class QuicConnectionBaseMixin:
     def _packet_refs_for_datagram(self, datagram: bytes) -> list[tuple[str, int]]:
         refs = self._wire_datagram_packets.get(datagram)
         if refs is not None:
-            return list(refs)
+            return refs
         try:
             packets = split_coalesced_packets(datagram, destination_connection_id_length=max(len(self.local_cid), 1))
         except ProtocolError:
