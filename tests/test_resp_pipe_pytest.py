@@ -268,3 +268,31 @@ def test_single_body_reuse_obeys_limit_and_explicit_buffer_policy():
 
     assert asyncio.run(collect(16, False)) == asyncio.run(collect(15, False))
     assert asyncio.run(collect(16, False)) == asyncio.run(collect(16, True))
+
+
+def test_http_view_is_owned_until_drain_and_rejects_mutable_aliases():
+    from tigrcorn_asgi.send.writer import HTTPResponseWriter
+    from tigrcorn_asgi.errors import ASGIProtocolError
+
+    class Writer:
+        def __init__(self):
+            self.parts = []
+
+        def write(self, data):
+            self.parts.append(data)
+
+        async def drain(self):
+            pass
+
+    async def run():
+        writer = Writer()
+        send = HTTPResponseWriter(writer, keep_alive=False, server_header=None, method="GET")
+        await send({"type": "http.response.start", "status": 200,
+                    "headers": [(b"content-length", b"4")]})
+        with pytest.raises(ASGIProtocolError):
+            await send({"type": "http.response.body", "body": memoryview(bytearray(4)).toreadonly()})
+        with memoryview(b"abcd") as view:
+            await send({"type": "http.response.body", "body": view})
+        assert b"".join(writer.parts).endswith(b"abcd")
+
+    asyncio.run(run())
