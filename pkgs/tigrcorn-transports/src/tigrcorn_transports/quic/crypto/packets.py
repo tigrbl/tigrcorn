@@ -7,7 +7,7 @@ import secrets
 from tigrcorn_core.errors import ProtocolError
 from tigrcorn_core.utils.bytes import xor_bytes
 from .aes import aes_encrypt_block
-from .gcm import aes_gcm_decrypt, aes_gcm_encrypt
+from .gcm import aes_gcm_decrypt, aes_gcm_encrypt, encrypt_packet, decrypt_packet
 from .keys import (
     RETRY_INTEGRITY_KEY,
     RETRY_INTEGRITY_NONCE,
@@ -99,8 +99,8 @@ def protect_quic_packet(
     keys: QuicPacketProtectionKeys,
 ) -> bytes:
     nonce = packet_nonce(keys.iv, packet_number)
-    ciphertext, tag = aes_gcm_encrypt(keys.key, nonce, plaintext, aad=header)
-    return apply_header_protection(b"".join((header, ciphertext, tag)), pn_offset=pn_offset, hp_key=keys.hp)
+    sealed = encrypt_packet(keys.key, nonce, plaintext, header)
+    return apply_header_protection(header + sealed, pn_offset=pn_offset, hp_key=keys.hp)
 
 
 
@@ -118,10 +118,8 @@ def unprotect_quic_packet(
     packet_number = reconstruct_packet_number(truncated_pn, pn_length * 8, largest_pn)
     header = unprotected[:pn_offset + pn_length]
     ciphertext_and_tag = unprotected[pn_offset + pn_length:]
-    ciphertext = ciphertext_and_tag[:-16]
-    tag = ciphertext_and_tag[-16:]
     nonce = packet_nonce(keys.iv, packet_number)
-    plaintext = aes_gcm_decrypt(keys.key, nonce, ciphertext, tag, aad=header)
+    plaintext = decrypt_packet(keys.key, nonce, ciphertext_and_tag, header)
     return header, packet_number, plaintext
 
 
