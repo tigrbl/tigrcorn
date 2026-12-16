@@ -71,6 +71,12 @@ class QuicConnectionBaseMixin:
 
     def _activate_path(self, path_key: Any) -> _PathRuntime:
         state = self._path_state(path_key)
+        previous = self._active_path_key
+        if previous != path_key:
+            for space, pending in self._packet_spaces.items():
+                if pending.ack_deadline is not None:
+                    self._timer_wheel.cancel(_TIMER_ACK, path_key=previous, packet_space=space)
+                    self._timer_wheel.schedule(_TIMER_ACK, pending.ack_deadline, path_key=path_key, packet_space=space)
         self._active_path_key = path_key
         self.recovery = state.recovery
         self.congestion.bytes_in_flight = self.recovery.bytes_in_flight

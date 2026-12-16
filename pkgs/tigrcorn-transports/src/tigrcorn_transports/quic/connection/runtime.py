@@ -244,26 +244,13 @@ class QuicConnectionRuntimeMixin:
 
     def _update_runtime_timers(self, *, now: float | None = None) -> None:
         at = time.monotonic() if now is None else now
-        for packet_space in (PACKET_SPACE_INITIAL, PACKET_SPACE_HANDSHAKE, PACKET_SPACE_APPLICATION):
-            state = self._space_state(packet_space)
-            if state.ack_deadline is None:
-                self._timer_wheel.cancel(_TIMER_ACK, path_key=self._active_path_key, packet_space=packet_space)
-            else:
-                self._timer_wheel.schedule(_TIMER_ACK, state.ack_deadline, path_key=self._active_path_key, packet_space=packet_space)
+        # ACK deadlines are armed and cancelled by the ACK state transitions.
         for path_key, path_state in self._path_states.items():
-            path_has_loss = False
             for packet_space, space in path_state.recovery.spaces.items():
-                if space.loss_time is None:
+                if space.loss_time is not None:
+                    self._timer_wheel.schedule(_TIMER_LOSS, space.loss_time, path_key=path_key, packet_space=packet_space)
+                elif (_TIMER_LOSS, path_key, packet_space) in self._timer_wheel._active:
                     self._timer_wheel.cancel(_TIMER_LOSS, path_key=path_key, packet_space=packet_space)
-                    continue
-                path_has_loss = True
-                self._timer_wheel.schedule(_TIMER_LOSS, space.loss_time, path_key=path_key, packet_space=packet_space)
-            if not path_has_loss:
-                for packet_space in (PACKET_SPACE_INITIAL, PACKET_SPACE_HANDSHAKE, PACKET_SPACE_APPLICATION):
-                    if packet_space not in path_state.recovery.spaces:
-                        # Existing spaces were already reconciled above.
-                        path_state.recovery._space(packet_space)
-                        self._timer_wheel.cancel(_TIMER_LOSS, path_key=path_key, packet_space=packet_space)
             pto_delay = path_state.recovery.next_pto_deadline(now=at)
             if pto_delay is None:
                 self._timer_wheel.cancel(_TIMER_PTO, path_key=path_key)

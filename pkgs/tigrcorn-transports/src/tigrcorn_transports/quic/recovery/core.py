@@ -312,6 +312,8 @@ class QuicLossRecovery(QuicRecoveryCongestionMixin):
         at = self.now() if now is None else now
         deadline: float | None = None
         for space in self.spaces.values():
+            if not space.outstanding:
+                continue
             oldest = space.oldest_in_flight()
             if oldest is None:
                 continue
@@ -328,6 +330,8 @@ class QuicLossRecovery(QuicRecoveryCongestionMixin):
         at = self.now() if now is None else now
         candidates: list[tuple[str, float]] = []
         for space in self.spaces.values():
+            if not space.outstanding:
+                continue
             oldest = space.oldest_in_flight()
             if oldest is None:
                 continue
