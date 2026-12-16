@@ -182,7 +182,7 @@ class QuicConnectionRuntimeMixin:
                 acked_numbers=packet_numbers,
                 ack_delay=ack_delay,
             )
-        self._update_runtime_timers()
+        # The receive loop reconciles deadlines after processing all frames.
 
     def _build_pto_probe_specs(self, *, path_key: Any) -> None:
         path_state = self._path_state(path_key)
@@ -375,5 +375,6 @@ class QuicConnectionRuntimeMixin:
             changed = True
         if changed:
             self.bytes_sent += added
+            self._refresh_congestion_snapshot()
             self._update_runtime_timers(now=at)
         return changed

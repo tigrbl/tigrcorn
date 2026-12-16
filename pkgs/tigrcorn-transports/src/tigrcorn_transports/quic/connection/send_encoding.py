@@ -71,8 +71,10 @@ class QuicConnectionSendMixinEncoding:
         self._register_datagram_packets(raw, [(recovery_space, packet_number)])
         if not self._deferred_send_accounting:
             self.bytes_sent += len(raw)
-        self._refresh_congestion_snapshot(path_state.recovery)
-        self._update_runtime_timers()
+        # Deferred datagrams enter flight in confirm_datagram_sent.
+        if ack_eliciting and not self._deferred_send_accounting:
+            self._refresh_congestion_snapshot(path_state.recovery)
+            self._update_runtime_timers()
 
     def _encode_long(
         self,
