@@ -46,7 +46,6 @@ class HTTPConfig:
     http2_keep_alive_timeout: float | None = None
     connect_policy: Literal["relay", "deny", "allowlist"] = "deny"
     connect_allow: list[str] = field(default_factory=list)
-    etag_generation: Literal["automatic", "provided"] = "automatic"
     trailer_policy: Literal["pass", "drop", "strict"] = "pass"
     content_coding_policy: Literal["allowlist", "identity-only", "strict"] = "allowlist"
     content_codings: list[str] = field(default_factory=lambda: list(DEFAULT_HTTP_CONTENT_CODINGS))
@@ -54,6 +53,7 @@ class HTTPConfig:
     alt_svc_auto: bool = False
     alt_svc_max_age: int = 86_400
     alt_svc_persist: bool = False
+    etag_generation: Literal["automatic", "provided"] = "automatic"
 
 
 @dataclass(slots=True)
