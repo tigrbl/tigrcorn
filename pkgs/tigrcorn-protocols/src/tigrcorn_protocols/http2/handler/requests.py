@@ -45,6 +45,7 @@ class HTTP2RequestsMixin:
             return write
 
         collector = HTTPResponseCollector(
+            generate_etag=self.config.http.etag_generation == "automatic",
             single_body_limit=1024 * 1024,
             start_stream=start_stream if progressive and request.method != "HEAD" else None
         )
@@ -104,7 +105,7 @@ class HTTP2RequestsMixin:
                         content_coding_policy=self.config.http.content_coding_policy,
                         supported_codings=tuple(self.config.http.content_codings),
                         apply_content_coding=True,
-                        generate_etag=True,
+                        generate_etag=self.config.http.etag_generation == "automatic",
                     )
                     return processed.status, processed.headers, processed.body, ([] if processed.head_response else trailers), informational, None, cleanup
                 if planned.use_body_segments:
@@ -131,7 +132,7 @@ class HTTP2RequestsMixin:
             content_coding_policy=self.config.http.content_coding_policy,
             supported_codings=tuple(self.config.http.content_codings),
             apply_content_coding=True,
-            generate_etag=True,
+            generate_etag=self.config.http.etag_generation == "automatic",
         )
         return processed.status, processed.headers, processed.body, ([] if processed.head_response else trailers), informational, None, cleanup
 

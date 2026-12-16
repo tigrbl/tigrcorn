@@ -53,6 +53,7 @@ class _TigrCornServerHTTP11ServeMixin:
             return live
 
         send = HTTPResponseCollector(
+            generate_etag=self.config.http.etag_generation == "automatic",
             single_body_limit=1024 * 1024,
             start_stream=start_stream if request.http_version == "1.1" and request.method != "HEAD" else None
         )
@@ -114,7 +115,7 @@ class _TigrCornServerHTTP11ServeMixin:
                             content_coding_policy=self.config.http.content_coding_policy,
                             supported_codings=tuple(self.config.http.content_codings),
                             apply_content_coding=True,
-                            generate_etag=True,
+                            generate_etag=self.config.http.etag_generation == "automatic",
                             trailers_present=bool(trailers) and request.method.upper() != 'HEAD',
                         )
                         status = processed.status
@@ -143,7 +144,7 @@ class _TigrCornServerHTTP11ServeMixin:
                         content_coding_policy=self.config.http.content_coding_policy,
                         supported_codings=tuple(self.config.http.content_codings),
                         apply_content_coding=True,
-                        generate_etag=True,
+                        generate_etag=self.config.http.etag_generation == "automatic",
                         trailers_present=bool(trailers) and request.method.upper() != 'HEAD',
                     )
                     status = processed.status
