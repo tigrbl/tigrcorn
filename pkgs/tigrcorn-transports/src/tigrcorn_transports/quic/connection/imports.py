@@ -80,4 +80,12 @@ from tigrcorn_core.utils.bytes import decode_quic_varint
 
 from .model import *
 
+# Resolve the optional backend once, outside packet processing.
+from os import getenv as _getenv
+if _getenv("TIGRCORN_QUIC_CRYPTO", "default") == "aioquic":
+    from ..crypto.native_packets import protect_quic_packet, unprotect_quic_packet
+elif _getenv("TIGRCORN_QUIC_CRYPTO", "default") != "default":
+    raise ValueError("unknown TIGRCORN_QUIC_CRYPTO backend")
+
+
 __all__ = [name for name in globals() if not name.startswith("__")]
