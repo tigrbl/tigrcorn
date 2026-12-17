@@ -4,7 +4,7 @@
 # ///
 """Verify hybrid preference on a public HTTP/3 and WebTransport endpoint.
 
-Run with uv run --script verify_quic_preference.py HOST /session-path.
+Run with uv run --script quic_preference.py HOST /session-path.
 Each request opens a fresh connection. No media or room data is sent.
 """
 
