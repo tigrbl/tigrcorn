@@ -28,13 +28,21 @@ class Client(QuicConnectionProtocol):
         super().__init__(*args, **kwargs)
         self.http = H3Connection(self._quic, enable_webtransport=True)
         self.headers = asyncio.Queue()
+        self.settings_received = asyncio.Event()
 
     def quic_event_received(self, event):
         for item in self.http.handle_event(event):
             if isinstance(item, HeadersReceived):
                 self.headers.put_nowait(item)
+        if self.http.received_settings is not None:
+            self.settings_received.set()
 
     async def request(self, host, path):
+        if path:
+            # CONNECT and SETTINGS travel on different streams. Finish the
+            # settings exchange before opening the session on a fresh connection.
+            await asyncio.wait_for(self.settings_received.wait(), 8)
+            await asyncio.wait_for(self.ping(), 8)
         stream = self._quic.get_next_available_stream_id()
         authority = host.encode("ascii")
         headers = [(b":method", b"CONNECT" if path else b"GET")]
