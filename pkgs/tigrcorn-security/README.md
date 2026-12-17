@@ -96,3 +96,17 @@ The package exposes its supported public surface through the <code>tigrcorn_secu
 ## License
 
 Apache-2.0
+
+## QUIC aliases
+
+For a single UDP listener, add a map to the JSON file passed to `--config`.
+Example for one additional hostname
+
+```json
+{"quic":{"sni_certificates":{"alias.example":["/certs/alias/fullchain.pem","/certs/alias/privkey.pem"]}}}
+```
+
+ Supply an unencrypted matching key and an exact DNS
+SAN. New connections read the current files. Invalid mapped identities fail closed.
+Absent or unmapped SNI uses the normal listener certificate. Configure allowed
+authorities and WebTransport origins separately.
