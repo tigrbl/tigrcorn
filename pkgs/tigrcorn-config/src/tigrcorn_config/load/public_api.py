@@ -32,6 +32,7 @@ def build_config(
     ssl_ca_certs: str | None = None,
     ssl_require_client_cert: bool | None = None,
     ssl_ciphers: str | None = None,
+    ssl_named_groups: tuple[int, ...] | None = None,
     ssl_crl: str | None = None,
     http_versions: list[str] | None = None,
     websocket: bool | None = None,
@@ -222,6 +223,8 @@ def build_config(
         quic_secret=quic_secret,
         worker_healthcheck_timeout=worker_healthcheck_timeout,
     )
+    if ssl_named_groups is not None:
+        overrides["tls"]["named_groups"] = ssl_named_groups
     return build_config_from_sources(cli_overrides=overrides, config_source=config, profile=profile)
 
 

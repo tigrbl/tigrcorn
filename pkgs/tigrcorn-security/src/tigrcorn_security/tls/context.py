@@ -16,7 +16,10 @@ def build_server_ssl_context(listener: ListenerConfig) -> ServerTLSContext | Non
     trusted = (Path(listener.ssl_ca_certs).read_bytes(),) if listener.ssl_ca_certs else ()
     validation_policy = build_validation_policy_for_listener(listener)
     server_name = _listener_server_name(listener)
+    from ..tls13.handshake.key_exchange import _enabled_key_share_groups
+    groups = getattr(listener, 'ssl_named_groups', None)
     return ServerTLSContext(
+        named_groups=_enabled_key_share_groups(groups) if groups is not None else None,
         certificate_pem=certificate_pem,
         private_key_pem=private_key_pem,
         private_key_password=private_key_password,

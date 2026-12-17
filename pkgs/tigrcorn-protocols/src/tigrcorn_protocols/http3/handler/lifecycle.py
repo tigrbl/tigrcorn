@@ -267,6 +267,7 @@ class HTTP3LifecycleMixin:
                 require_client_certificate=context.require_client_certificate,
                 validation_policy=context.validation_policy,
                 cipher_suites=context.cipher_suites,
+                named_groups=getattr(context, 'named_groups', None),
                 transport_parameters=transport_parameters,
                 enable_early_data=self.config.quic.early_data_policy != "deny",
             )

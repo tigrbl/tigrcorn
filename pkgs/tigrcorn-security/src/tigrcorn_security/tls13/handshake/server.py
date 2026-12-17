@@ -178,10 +178,10 @@ class _QuicTlsServerHandshakeMixin:
         self._transcript.append(self._last_client_hello_bytes)
 
         assert selected_group is not None
-        if selected_group == GROUP_X25519MLKEM768:
+        if selected_group in PROFILES:
             self._local_key_share_group = selected_group
             self._local_key_share_public, self._shared_secret = _hybrid_server_share(
-                key_shares[selected_group],
+                key_shares[selected_group], selected_group,
             )
         else:
             if self._local_key_share_group != selected_group:

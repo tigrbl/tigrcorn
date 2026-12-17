@@ -23,6 +23,7 @@ class TLSConfig:
     crl_mode: Literal["off", "soft-fail", "require"] = "off"
     crl: str | None = None
     revocation_fetch: bool = True
+    named_groups: tuple[int, ...] | None = None
 
 
 @dataclass(slots=True)

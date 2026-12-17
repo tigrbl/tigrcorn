@@ -650,3 +650,7 @@ Read next:
 [^boundary]: Certification language in this repository is scoped by [certification boundary](https://github.com/tigrbl/tigrcorn/blob/master/docs/review/conformance/CERTIFICATION_BOUNDARY.md) and [current repository state](https://github.com/tigrbl/tigrcorn/blob/master/docs/review/conformance/state/CURRENT_REPOSITORY_STATE.md). The current package claim and the promoted-root claim are related, but they are not the same statement.
 
 [^freeze]: The freeze preserves the release-workflow contract even when the local working environment is missing a certification dependency such as `aioquic`.
+
+### Explicit TLS named groups
+
+Native TCP and QUIC prefer X25519MLKEM768 when available and retain classical fallback. Use `build_config(ssl_named_groups=(4588, 4587, 4589))` with a TLS listener for hybrid only. The configuration keys are `tls.named_groups` and listener `ssl_named_groups`. IDs 4588, 4587 and 4589 select X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024. IDs 512, 513 and 514 select standalone ML-KEM-512, ML-KEM-768 and ML-KEM-1024 by explicit request. Install `tigrcorn[tls-pqc]` for cryptography-backed groups and `tigrcorn[tls-mlkem512]` for the optional pqcrypto backend. Unsupported explicit choices raise an error. Inspect `enabled_groups` and `negotiated_group` on the handshake driver. Run `python benchmarks/tls_named_groups.py` to measure in-memory flights. Sizes exclude transport framing.

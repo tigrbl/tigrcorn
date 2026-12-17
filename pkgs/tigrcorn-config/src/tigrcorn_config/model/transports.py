@@ -66,6 +66,7 @@ class ListenerConfig:
     ssl_ca_certs: str | None = None
     ssl_require_client_cert: bool = False
     ssl_ciphers: str | None = None
+    ssl_named_groups: tuple[int, ...] | None = None
     resolved_cipher_suites: tuple[int, ...] = ()
     alpn_protocols: list[str] = field(default_factory=list)
     ocsp_mode: Literal["off", "soft-fail", "require"] = "off"

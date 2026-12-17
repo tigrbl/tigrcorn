@@ -13,6 +13,7 @@ class ServerTLSContext:
     validation_policy: CertificateValidationPolicy
     cipher_suites: tuple[int, ...] = (0x1302, 0x1301)
     server_name: str = 'localhost'
+    named_groups: tuple[int, ...] | None = None
 
 
 @dataclass(slots=True)
