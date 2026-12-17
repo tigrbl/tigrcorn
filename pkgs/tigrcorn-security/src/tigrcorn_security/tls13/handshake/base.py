@@ -37,6 +37,7 @@ class _QuicTlsHandshakeBase:
         validation_policy: CertificateValidationPolicy | None = None,
         cipher_suites: Sequence[int] | None = None,
         named_groups: Sequence[int] | None = None,
+        sni_certificates: dict[str, tuple[str, str]] | None = None,
     ) -> None:
         self.is_client = is_client
         if isinstance(alpn, str):
@@ -66,25 +67,14 @@ class _QuicTlsHandshakeBase:
             self.session_ticket = QuicSessionTicket.deserialize(session_ticket)
         else:
             self.session_ticket = session_ticket
-        self.certificate_pem = certificate_pem
-        self.private_key_pem = private_key_pem
         self.trusted_certificates = tuple(trusted_certificates or ())
         self.require_client_certificate = bool(require_client_certificate)
         if not self.is_client and self.require_client_certificate and not self.trusted_certificates:
             raise ValueError('trusted_certificates are required when client certificates are mandatory')
         if self.transport_mode == 'stream':
             self.enable_early_data = False
-        self._private_key = serialization.load_pem_private_key(private_key_pem, password=private_key_password) if private_key_pem is not None else None
-        if certificate_pem is not None:
-            self._certificate_chain = tuple(load_pem_certificates((certificate_pem,)))
-            self._certificate_chain_pem = tuple(
-                certificate.public_bytes(serialization.Encoding.PEM) for certificate in self._certificate_chain
-            )
-        else:
-            self._certificate_chain = ()
-            self._certificate_chain_pem = ()
-        self._certificate_chain_der = tuple(certificate.public_bytes(serialization.Encoding.DER) for certificate in self._certificate_chain)
-        self._ticket_key = _ticket_protection_key(private_key_pem, certificate_pem)
+        self._sni_certificates = sni_certificates or {}
+        self._set_identity(certificate_pem, private_key_pem, private_key_password)
         self.enable_early_data = enable_early_data and self.transport_mode == 'quic'
         self.early_data_requested = bool(self.session_ticket and self.enable_early_data and is_client)
         self.early_data_accepted = False
@@ -204,6 +194,21 @@ class _QuicTlsHandshakeBase:
         if self._client_handshake_secret is None:
             _raise_tls(AlertDescription.INTERNAL_ERROR, 'client handshake secret is not available')
         return self._client_handshake_secret
+
+    def _set_identity(self, certificate_pem, private_key_pem, private_key_password=None) -> None:
+        self.certificate_pem = certificate_pem
+        self.private_key_pem = private_key_pem
+        self._private_key = serialization.load_pem_private_key(private_key_pem, password=private_key_password) if private_key_pem is not None else None
+        if certificate_pem is not None:
+            self._certificate_chain = tuple(load_pem_certificates((certificate_pem,)))
+            self._certificate_chain_pem = tuple(
+                certificate.public_bytes(serialization.Encoding.PEM) for certificate in self._certificate_chain
+            )
+        else:
+            self._certificate_chain = ()
+            self._certificate_chain_pem = ()
+        self._certificate_chain_der = tuple(certificate.public_bytes(serialization.Encoding.DER) for certificate in self._certificate_chain)
+        self._ticket_key = _ticket_protection_key(private_key_pem, certificate_pem)
 
     def _certificate_entry_chain(self) -> tuple[CertificateEntry, ...]:
         return tuple(CertificateEntry(cert_data=certificate_der) for certificate_der in self._certificate_chain_der)

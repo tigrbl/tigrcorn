@@ -142,6 +142,16 @@ def validate_config(config: ServerConfig) -> None:
         raise ConfigError(f"unsupported content_coding_policy: {config.http.content_coding_policy!r}")
     if config.websocket.compression not in {"off", "permessage-deflate"}:
         raise ConfigError(f"unsupported websocket compression mode: {config.websocket.compression!r}")
+    if config.quic.sni_certificates:
+        if sum(listener.kind == "udp" for listener in config.listeners) != 1:
+            raise ConfigError("QUIC SNI requires exactly one UDP listener")
+        names = set()
+        for entry in config.quic.sni_certificates:
+            host, _, paths = entry.partition("=")
+            chain, _, key = paths.partition(",")
+            if not host or "*" in host or not chain or not key or host.lower() in names:
+                raise ConfigError("expected a unique QUIC SNI HOST=CHAIN,KEY")
+            names.add(host.lower())
     if config.quic.early_data_policy not in {"allow", "deny", "require"}:
         raise ConfigError(f"unsupported quic early data policy: {config.quic.early_data_policy!r}")
     if not config.quic.congestion_control.algorithm:

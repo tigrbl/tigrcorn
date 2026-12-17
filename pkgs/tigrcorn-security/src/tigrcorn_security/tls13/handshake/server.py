@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from .imports import *
 from .alerts import *
 from .models import *
@@ -12,6 +14,32 @@ from .tickets import *
 from .certificates import *
 
 class _QuicTlsServerHandshakeMixin:
+    def _select_sni_identity(self, hostname: str) -> None:
+        # Only configured paths are opened. Never derive a path from client input.
+        name = hostname.lower()
+        if self.state == 'server_wait_client_hello_retry':
+            if name != self._initial_sni:
+                _raise_tls(AlertDescription.ILLEGAL_PARAMETER, 'SNI changed after retry')
+            return
+        self._initial_sni = name
+        paths = self._sni_certificates.get(name)
+        if paths is None:
+            return
+        try:
+            self._set_identity(Path(paths[0]).read_bytes(), Path(paths[1]).read_bytes())
+            leaf = self._certificate_chain[0]
+            san = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+            if name not in {dns.lower() for dns in san.get_values_for_type(x509.DNSName)}:
+                raise ValueError('SNI certificate does not cover the configured hostname')
+            if leaf.public_key() != self._private_key.public_key():
+                raise ValueError('SNI certificate and private key do not match')
+            now = datetime.now(timezone.utc)
+            if not leaf.not_valid_before_utc <= now <= leaf.not_valid_after_utc:
+                raise ValueError('SNI certificate is outside its validity period')
+        except (OSError, ValueError, TypeError, IndexError, x509.ExtensionNotFound):
+            _raise_tls(AlertDescription.INTERNAL_ERROR, 'QUIC SNI identity unavailable')
+        self.server_name = name
+
     def _handle_client_hello(self, message: ClientHello, *, raw_message: bytes | None = None) -> bytes:
         encoded_client_hello = raw_message if raw_message is not None else message.encode()
         extension_types = [int(extension.extension_type) for extension in message.extensions]
@@ -25,6 +53,8 @@ class _QuicTlsServerHandshakeMixin:
                 'QUIC clients must not use TLS middlebox compatibility mode',
             )
         offered = extension_dict(message.extensions)
+        if self._sni_certificates and self.transport_mode == 'quic':
+            self._select_sni_identity(offered.get(ExtensionType.SERVER_NAME, ''))
         versions = tuple(int(version) for version in offered.get(ExtensionType.SUPPORTED_VERSIONS, ()))
         if 0x0304 not in versions:
             _raise_tls(AlertDescription.PROTOCOL_VERSION, 'client did not offer TLS 1.3')

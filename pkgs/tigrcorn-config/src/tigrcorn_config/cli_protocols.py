@@ -127,6 +127,12 @@ def add_protocols(parser: argparse.ArgumentParser) -> None:
         help=quic_flag_help("--quic-idle-timeout"),
     )
     protocol_group.add_argument(
+        "--ssl-quic-sni",
+        action="append",
+        metavar="HOST=CHAIN,KEY",
+        help="Use a separate certificate chain and key for an exact QUIC SNI hostname (repeatable)",
+    )
+    protocol_group.add_argument(
         "--quic-early-data-policy",
         choices=["allow", "deny", "require"],
         default=None,

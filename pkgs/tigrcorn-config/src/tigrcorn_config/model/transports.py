@@ -27,6 +27,7 @@ class QUICConfig:
     require_retry: bool = False
     max_datagram_size: int = DEFAULT_MAX_DATAGRAM_SIZE
     idle_timeout: float = DEFAULT_IDLE_TIMEOUT
+    sni_certificates: list[str] = field(default_factory=list)
     early_data_policy: Literal["allow", "deny", "require"] = "deny"
     congestion_control: CongestionControlConfig = field(
         default_factory=lambda: CongestionControlConfig(algorithm="reno")

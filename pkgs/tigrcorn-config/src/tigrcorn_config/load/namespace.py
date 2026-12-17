@@ -220,6 +220,7 @@ _NAMESPACE_MAPPING: dict[str, tuple[str, str]] = {
     "quic_require_retry": ("quic", "require_retry"),
     "quic_max_datagram_size": ("quic", "max_datagram_size"),
     "quic_idle_timeout": ("quic", "idle_timeout"),
+    "ssl_quic_sni": ("quic", "sni_certificates"),
     "quic_early_data_policy": ("quic", "early_data_policy"),
     "webtransport_max_sessions": ("webtransport", "max_sessions"),
     "webtransport_max_streams": ("webtransport", "max_streams"),

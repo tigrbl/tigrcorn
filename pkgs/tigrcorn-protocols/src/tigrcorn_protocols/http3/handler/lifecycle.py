@@ -260,6 +260,11 @@ class HTTP3LifecycleMixin:
                 is_client=False,
                 alpn=tuple(self.listener.alpn_protocols or ("h3",)),
                 server_name=self.listener.host or "localhost",
+                sni_certificates={
+                    host.lower(): tuple(paths.split(",", 1))
+                    for entry in getattr(self.config.quic, "sni_certificates", ())
+                    for host, paths in [entry.split("=", 1)]
+                },
                 certificate_pem=context.certificate_pem,
                 private_key_pem=context.private_key_pem,
                 private_key_password=context.private_key_password,
