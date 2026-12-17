@@ -241,6 +241,15 @@ def normalize_config(config: ServerConfig) -> None:
         if listener.group is not None and isinstance(listener.group, str) and listener.group.strip().isdigit():
             listener.group = int(listener.group.strip())
         listener.umask = _normalize_umask(listener.umask)
+        if listener.ssl_named_groups is None:
+            listener.ssl_named_groups = config.tls.named_groups
+        if listener.ssl_named_groups is not None:
+            groups = listener.ssl_named_groups
+            if (not isinstance(groups, (tuple, list)) or not groups
+                    or any(type(g) is not int or g not in (23, 29, 512, 513, 514, 4587, 4588, 4589) for g in groups)
+                    or len(groups) != len(set(groups))):
+                raise ConfigError("invalid TLS named group list")
+            listener.ssl_named_groups = tuple(groups)
         if listener.ssl_ciphers is not None:
             try:
                 listener.resolved_cipher_suites = parse_tls13_cipher_allowlist(listener.ssl_ciphers)

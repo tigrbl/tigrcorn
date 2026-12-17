@@ -11,6 +11,14 @@ from .tickets import *
 from .certificates import *
 
 class _QuicTlsHandshakeBase:
+    @property
+    def negotiated_group(self) -> int | None:
+        return self._local_key_share_group if self.complete else None
+
+    @property
+    def enabled_groups(self) -> tuple[int, ...]:
+        return self._enabled_key_share_groups
+
     def __init__(
         self,
         *,
@@ -28,6 +36,7 @@ class _QuicTlsHandshakeBase:
         transport_mode: str = 'quic',
         validation_policy: CertificateValidationPolicy | None = None,
         cipher_suites: Sequence[int] | None = None,
+        named_groups: Sequence[int] | None = None,
     ) -> None:
         self.is_client = is_client
         if isinstance(alpn, str):
@@ -101,14 +110,14 @@ class _QuicTlsHandshakeBase:
         self._key_schedule = Tls13KeySchedule(hash_name=self._cipher_parameters.hash_name)
         self._transcript = HandshakeTranscript(hash_name=self._cipher_parameters.hash_name)
         self._receive_buffer = bytearray()
-        self._enabled_key_share_groups = _enabled_key_share_groups()
+        self._enabled_key_share_groups = _enabled_key_share_groups(named_groups)
         self._local_key_share_group = self._enabled_key_share_groups[0] if is_client else GROUP_X25519
         self._local_key_share_private, self._local_key_share_public = _generate_client_key_share(
             self._local_key_share_group,
         )
         self._classical_fallback = (
             _generate_key_share(GROUP_X25519)
-            if self._local_key_share_group == GROUP_X25519MLKEM768 else None
+            if self._local_key_share_group == GROUP_X25519MLKEM768 and GROUP_X25519 in self._enabled_key_share_groups else None
         )
         self._last_client_hello: ClientHello | None = None
         self._last_client_hello_bytes: bytes | None = None

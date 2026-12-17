@@ -28,6 +28,7 @@ class PackageOwnedTLSConnection:
             transport_mode='stream',
             validation_policy=context.validation_policy,
             cipher_suites=context.cipher_suites,
+            named_groups=getattr(context, 'named_groups', None),
         )
         self._read_lock = asyncio.Lock()
         self._write_lock = threading.Lock()

@@ -36,6 +36,8 @@ dependencies = [
 
 [project.optional-dependencies]
 x509 = ["cryptography>=46.0.0"]
+tls-pqc = ["cryptography>=47.0.0"]
+tls-mlkem512 = ["cryptography>=47.0.0","pqcrypto>=1.0,<2"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}

@@ -3,24 +3,32 @@ from __future__ import annotations
 from .imports import *
 from .alerts import *
 from .utils import *
-from .hybrid import _hybrid_client_secret, _hybrid_client_share, _hybrid_group_available
+from .hybrid import PROFILES, _hybrid_client_secret, _hybrid_client_share, _hybrid_group_available
 
 
-def _enabled_key_share_groups() -> tuple[int, ...]:
+def _enabled_key_share_groups(groups=None) -> tuple[int, ...]:
+    if groups is not None:
+        selected = tuple(groups)
+        if not selected or len(set(selected)) != len(selected):
+            raise ValueError("expected distinct TLS named groups")
+        for group in selected:
+            if group not in SUPPORTED_GROUPS and (group not in PROFILES or not _hybrid_group_available(group)):
+                raise ValueError(f"unsupported or unavailable TLS group: {group}")
+        return selected
     if _hybrid_group_available():
         return (GROUP_X25519MLKEM768, *SUPPORTED_GROUPS)
     return SUPPORTED_GROUPS
 
 
 def _generate_client_key_share(group: int) -> tuple[object, bytes]:
-    if group == GROUP_X25519MLKEM768:
-        return _hybrid_client_share()
+    if group in PROFILES:
+        return _hybrid_client_share(group)
     return _generate_key_share(group)
 
 
 def _derive_client_shared_secret(private_key: object, group: int, peer_key_exchange: bytes) -> bytes:
-    if group == GROUP_X25519MLKEM768:
-        return _hybrid_client_secret(private_key, peer_key_exchange)
+    if group in PROFILES:
+        return _hybrid_client_secret(private_key, peer_key_exchange, group)
     return _derive_shared_secret(private_key, group, peer_key_exchange)
 
 def _generate_key_share(group: int) -> tuple[object, bytes]:
