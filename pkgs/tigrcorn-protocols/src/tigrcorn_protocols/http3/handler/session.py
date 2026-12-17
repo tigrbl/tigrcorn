@@ -3,12 +3,19 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from tigrcorn_transports.quic.connection import QuicConnection
+
 from tigrcorn_protocols.http3.streams import HTTP3ConnectionCore
 from tigrcorn_protocols.http3.websocket import H3WebSocketSession
-from tigrcorn_transports.quic.connection import QuicConnection
 from tigrcorn_protocols.webtransport.negotiation import WebTransportNegotiationResult
 
 from .priority_lock import PriorityLock
+
+if TYPE_CHECKING:
+    from .connect import _HTTP3ConnectTunnel
+    from .webtransport import _HTTP3WebTransportSession
 
 
 @dataclass(slots=True)
@@ -40,6 +47,9 @@ class HTTP3Session:
     address_validated: bool = False
     session_ticket_issued: bool = False
     pending_outbound: list[bytes] = field(default_factory=list)
+    outbound_progress: asyncio.Event = field(default_factory=asyncio.Event)
+    bulk_admission: asyncio.Lock = field(default_factory=asyncio.Lock)
+    last_flow_report: float = 0.0
     timer_handle: asyncio.TimerHandle | None = None
     last_activity_at: float = field(default_factory=time.monotonic)
     connect_tunnels: dict[int, _HTTP3ConnectTunnel] = field(default_factory=dict)

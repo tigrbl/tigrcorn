@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 from .imports import *
 
 _STREAM_CHUNK_BYTES = 16 * 1024
 _OUTBOUND_MAX_PENDING_DATAGRAMS = 8
-_OUTBOUND_DRAIN_POLL_SECONDS = 0.001
+_DRAIN_WATCHDOG_SECONDS = 0.1
+_LOG = logging.getLogger("tigrcorn.webtransport")
 
 
 class HTTP3WebTransportStreamFlowMixin:
@@ -49,6 +51,8 @@ async def _wait_for_outbound_capacity(
     *,
     max_pending: int,
 ) -> bool:
+    loop = asyncio.get_running_loop()
+    start = loop.time()
     while True:
         async with session.lock.normal():
             if (
@@ -59,7 +63,28 @@ async def _wait_for_outbound_capacity(
             handler._flush_pending_outbound(session, endpoint)
             if len(session.pending_outbound) < max_pending:
                 return True
-        await asyncio.sleep(_OUTBOUND_DRAIN_POLL_SECONDS)
+            # Clear under the same lock as the drain. ACK and pacing callbacks
+            # wake us without a polling task per blocked stream.
+            session.outbound_progress.clear()
+        try:
+            await asyncio.wait_for(
+                session.outbound_progress.wait(), _DRAIN_WATCHDOG_SECONDS
+            )
+        except TimeoutError:
+            # Recheck liveness even if a session vanished without a final ACK.
+            pass
+        now = loop.time()
+        if now - start >= 0.1 and now - session.last_flow_report >= 5:
+            session.last_flow_report = now
+            recovery = session.quic.recovery
+            _LOG.info(
+                "WebTransport bulk wait_ms=%.1f pending=%d inflight=%d cwnd=%d srtt_ms=%.1f",
+                (now - start) * 1000,
+                len(session.pending_outbound),
+                recovery.bytes_in_flight,
+                recovery.congestion_window,
+                (recovery.rtt.smoothed_rtt or 0) * 1000,
+            )
 
 
 async def send_nonpriority_stream_data(
@@ -72,28 +97,25 @@ async def send_nonpriority_stream_data(
     endpoint: Any,
 ) -> None:
     """Bound queued media packets while leaving gaps for control responses."""
-    chunks = [
-        data[offset : offset + _STREAM_CHUNK_BYTES]
-        for offset in range(0, len(data), _STREAM_CHUNK_BYTES)
-    ] or [b""]
-    for index, chunk in enumerate(chunks):
-        if not await _wait_for_outbound_capacity(
-            handler,
-            session,
-            endpoint,
-            max_pending=_OUTBOUND_MAX_PENDING_DATAGRAMS,
-        ):
-            return
-        async with session.lock:
-            await handler._send_webtransport_stream_data(
-                session,
-                stream_id,
-                chunk,
-                end_stream=end_stream and index == len(chunks) - 1,
-                endpoint=endpoint,
-                already_locked=True,
-                priority=False,
-            )
+    for offset in range(0, max(1, len(data)), _STREAM_CHUNK_BYTES):
+        # Serialize bulk admission per connection, never the control lane.
+        # Releasing after each chunk also gives competing media streams a turn.
+        async with session.bulk_admission:
+            if not await _wait_for_outbound_capacity(
+                handler, session, endpoint, max_pending=_OUTBOUND_MAX_PENDING_DATAGRAMS
+            ):
+                return
+            async with session.lock.normal():
+                chunk = data[offset : offset + _STREAM_CHUNK_BYTES]
+                await handler._send_webtransport_stream_data(
+                    session,
+                    stream_id,
+                    chunk,
+                    end_stream=end_stream and offset + len(chunk) == len(data),
+                    endpoint=endpoint,
+                    already_locked=True,
+                    priority=False,
+                )
         await asyncio.sleep(0)
     await _wait_for_outbound_capacity(
         handler,

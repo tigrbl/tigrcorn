@@ -101,6 +101,7 @@ class HTTP3OutboundMixin:
         transport = getattr(endpoint, "transport", None)
         if transport is not None and transport.is_closing():
             return
+        before = len(session.pending_outbound)
         while session.pending_outbound:
             raw = session.pending_outbound[0]
             if not self._can_send_now(session, raw):
@@ -111,6 +112,9 @@ class HTTP3OutboundMixin:
             session.bytes_sent += len(raw)
             if self.metrics is not None:
                 self.metrics.quic_datagram_sent(len(raw))
+
+        if len(session.pending_outbound) < before:
+            session.outbound_progress.set()
 
     def _can_send_now(self, session: HTTP3Session, raw: bytes) -> bool:
         amplification_ok = session.address_validated or (
@@ -146,7 +150,11 @@ class HTTP3OutboundMixin:
     def _arm_session_timer(self, session: HTTP3Session, endpoint: UDPEndpoint) -> None:
         if session.timer_handle is not None and not session.timer_handle.cancelled():
             delay = self._next_session_delay(session)
-            if delay is not None and session.timer_handle.when() <= asyncio.get_running_loop().time() + delay:
+            if (
+                delay is not None
+                and session.timer_handle.when()
+                <= asyncio.get_running_loop().time() + delay
+            ):
                 return
             self._cancel_session_timer(session)
         else:
