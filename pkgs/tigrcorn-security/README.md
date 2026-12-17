@@ -99,8 +99,14 @@ Apache-2.0
 
 ## QUIC aliases
 
-For a single UDP listener, repeat `--ssl-quic-sni alias.example=/certs/alias/fullchain.pem,/certs/alias/privkey.pem`
-for each additional hostname. Supply an unencrypted matching key and an exact DNS
+For a single UDP listener, add a map to the JSON file passed to `--config`.
+Example for one additional hostname
+
+```json
+{"quic":{"sni_certificates":{"alias.example":["/certs/alias/fullchain.pem","/certs/alias/privkey.pem"]}}}
+```
+
+ Supply an unencrypted matching key and an exact DNS
 SAN. New connections read the current files. Invalid mapped identities fail closed.
 Absent or unmapped SNI uses the normal listener certificate. Configure allowed
 authorities and WebTransport origins separately.

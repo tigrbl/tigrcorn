@@ -145,13 +145,13 @@ def validate_config(config: ServerConfig) -> None:
     if config.quic.sni_certificates:
         if sum(listener.kind == "udp" for listener in config.listeners) != 1:
             raise ConfigError("QUIC SNI requires exactly one UDP listener")
-        names = set()
-        for entry in config.quic.sni_certificates:
-            host, _, paths = entry.partition("=")
-            chain, _, key = paths.partition(",")
-            if not host or "*" in host or not chain or not key or host.lower() in names:
-                raise ConfigError("expected a unique QUIC SNI HOST=CHAIN,KEY")
-            names.add(host.lower())
+        if not isinstance(config.quic.sni_certificates, dict):
+            raise ConfigError("QUIC SNI requires a hostname to certificate and key map")
+        for host, paths in config.quic.sni_certificates.items():
+            if not isinstance(host, str) or not host or "*" in host or host != host.lower():
+                raise ConfigError("expected an exact lowercase QUIC SNI hostname")
+            if not isinstance(paths, list) or len(paths) != 2 or not all(isinstance(p, str) and p for p in paths):
+                raise ConfigError("QUIC SNI requires [chain_path, key_path] for each hostname")
     if config.quic.early_data_policy not in {"allow", "deny", "require"}:
         raise ConfigError(f"unsupported quic early data policy: {config.quic.early_data_policy!r}")
     if not config.quic.congestion_control.algorithm:

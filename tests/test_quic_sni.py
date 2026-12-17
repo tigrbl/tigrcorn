@@ -40,16 +40,18 @@ def test_sni_selection_rotation_and_rejection(tmp_path):
         handshake("alias.example", default)
 
 
-def test_quic_sni_cli():
+def test_quic_sni_cli(tmp_path):
+    import json
     from unittest.mock import patch
     from tigrcorn.cli import main
 
-    entries = ["a.example=a.pem,a.key", "b.example=b.pem,b.key"]
+    entries = {"a.example": ["a.pem", "a.key"], "b.example": ["b.pem", "b.key"]}
+    config = tmp_path / "aliases.json"
+    config.write_text(json.dumps({"quic": {"sni_certificates": entries}}))
     with patch("tigrcorn.cli.run_config") as run:
         assert main([
             "tests.fixtures_pkg.appmod:app", "--transport", "udp", "--http", "3",
             "--protocol", "webtransport", "--ssl-certfile", "main.pem",
-            "--ssl-keyfile", "main.key", "--ssl-quic-sni", entries[0],
-            "--ssl-quic-sni", entries[1],
+            "--ssl-keyfile", "main.key", "--config", str(config),
         ]) == 0
     assert run.call_args.args[0].quic.sni_certificates == entries

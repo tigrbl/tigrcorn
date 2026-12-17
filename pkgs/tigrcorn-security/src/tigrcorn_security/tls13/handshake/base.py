@@ -37,7 +37,7 @@ class _QuicTlsHandshakeBase:
         validation_policy: CertificateValidationPolicy | None = None,
         cipher_suites: Sequence[int] | None = None,
         named_groups: Sequence[int] | None = None,
-        sni_certificates: dict[str, tuple[str, str]] | None = None,
+        sni_certificates: dict[str, Sequence[str]] | None = None,
     ) -> None:
         self.is_client = is_client
         if isinstance(alpn, str):
