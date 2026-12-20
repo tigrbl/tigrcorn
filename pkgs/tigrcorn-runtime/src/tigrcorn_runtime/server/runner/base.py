@@ -23,6 +23,7 @@ class _TigrCornServerBase:
             self.logger,
             enabled=self._resolved_logging.access_log,
             fmt=self._resolved_logging.access_log_format,
+            max_access_records=config.inventory.max_access_records,
         )
         self.state = ServerState()
         self.lifespan = LifespanManager(app, mode=config.lifespan)
