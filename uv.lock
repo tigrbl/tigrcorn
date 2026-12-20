@@ -1282,7 +1282,7 @@ wheels = [
 
 [[package]]
 name = "tigrcorn"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "." }
 dependencies = [
     { name = "tigr-asgi-contract" },
@@ -1446,7 +1446,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-asgi"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-asgi" }
 dependencies = [
     { name = "tigrcorn-core" },
@@ -1469,7 +1469,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-certification"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-certification" }
 dependencies = [
     { name = "aioquic" },
@@ -1508,7 +1508,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-compat"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-compat" }
 dependencies = [
     { name = "tigrcorn-asgi" },
@@ -1537,7 +1537,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-config"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-config" }
 dependencies = [
     { name = "tigrcorn-core" },
@@ -1569,7 +1569,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-contract"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-contract" }
 dependencies = [
     { name = "tigr-asgi-contract" },
@@ -1598,7 +1598,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-core"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-core" }
 
 [package.dev-dependencies]
@@ -1617,7 +1617,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-http"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-http" }
 dependencies = [
     { name = "tigrcorn-asgi" },
@@ -1653,7 +1653,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-observability"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-observability" }
 dependencies = [
     { name = "tigrcorn-config" },
@@ -1680,7 +1680,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-protocols"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-protocols" }
 dependencies = [
     { name = "tigrcorn-asgi" },
@@ -1713,7 +1713,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-quic-cc"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-quic-cc" }
 
 [package.dev-dependencies]
@@ -1732,7 +1732,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-quic-cc-reno"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-quic-cc-reno" }
 dependencies = [
     { name = "tigrcorn-quic-cc" },
@@ -1755,7 +1755,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-runtime"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-runtime" }
 dependencies = [
     { name = "tigrcorn-asgi" },
@@ -1805,7 +1805,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-security"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-security" }
 dependencies = [
     { name = "tigrcorn-config" },
@@ -1849,7 +1849,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-static"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-static" }
 dependencies = [
     { name = "tigrcorn-asgi" },
@@ -1878,7 +1878,7 @@ dev = [
 
 [[package]]
 name = "tigrcorn-transports"
-version = "0.3.27.dev1"
+version = "0.3.27"
 source = { editable = "pkgs/tigrcorn-transports" }
 dependencies = [
     { name = "cryptography" },
