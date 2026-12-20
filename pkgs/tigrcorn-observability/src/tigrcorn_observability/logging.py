@@ -4,6 +4,7 @@ import json
 import logging
 import logging.config
 import socket
+from collections import deque
 from logging import Logger
 from pathlib import Path
 from typing import Any
@@ -125,11 +126,16 @@ class CloseAfterEmitFileHandler(logging.Handler):
 
 
 class AccessLogger:
-    def __init__(self, logger: Logger, *, enabled: bool = True, fmt: str | None = None) -> None:
+    def __init__(
+        self, logger: Logger, *, enabled: bool = True, fmt: str | None = None,
+        max_access_records: int = 32,
+    ) -> None:
+        if type(max_access_records) is not int or max_access_records < 0:
+            raise ValueError("max_access_records must be a nonnegative integer")
         self.logger = logger
         self.enabled = enabled
         self.fmt = fmt or '{peer} "{method} {path} {proto}" {status}'
-        self.observability_records: list[dict[str, Any]] = []
+        self.observability_records: deque[dict[str, Any]] = deque(maxlen=max_access_records)
 
     def _peer(self, client: tuple[str, int] | None) -> str:
         return f"{client[0]}:{client[1]}" if client else '-'

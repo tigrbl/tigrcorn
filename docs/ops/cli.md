@@ -55,9 +55,12 @@ closed connections by default. The server TOML file can set either limit.
 
 ```toml
 [inventory]
+max_access_records = 32
 max_closed_sessions = 1024
 max_closed_connections = 1024
 ```
+
+Set `inventory.max_access_records` in the configuration file to control the shared HTTP and WebSocket access history per worker. The default keeps the latest 32 events. Zero disables retention while preserving access log emission.
 
 Use `--inventory-max-closed-sessions` or `--inventory-max-closed-connections`
 to override the corresponding setting. Both accept nonnegative integers.

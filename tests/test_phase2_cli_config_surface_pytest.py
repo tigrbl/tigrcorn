@@ -21,9 +21,10 @@ import pytest
 
 def test_inventory_limits_follow_config_precedence_and_round_trip(tmp_path):
     defaults = default_config().inventory
+    assert defaults.max_access_records == 32
     assert defaults.max_closed_sessions == defaults.max_closed_connections == 1024
     path = tmp_path / "tigrcorn.toml"
-    path.write_text("[inventory]\nmax_closed_sessions = 7\nmax_closed_connections = 5\n", encoding="utf-8")
+    path.write_text("[inventory]\nmax_access_records = 9\nmax_closed_sessions = 7\nmax_closed_connections = 5\n", encoding="utf-8")
     parser = build_parser()
     file_config = build_config_from_namespace(parser.parse_args(["--config", str(path)]))
     assert file_config.inventory.max_closed_sessions == 7
@@ -31,7 +32,7 @@ def test_inventory_limits_follow_config_precedence_and_round_trip(tmp_path):
     cli_args = ["--config", str(path), "--inventory-max-closed-sessions", "0",
                 "--inventory-max-closed-connections", "2"]
     config = build_config_from_namespace(parser.parse_args(cli_args))
-    assert config_payload(config)["inventory"] == {"max_closed_sessions": 0, "max_closed_connections": 2}
+    assert config_payload(config)["inventory"] == {"max_access_records": 9, "max_closed_sessions": 0, "max_closed_connections": 2}
     assert config_from_mapping(config_payload(config)).inventory == config.inventory
 
 

@@ -175,7 +175,7 @@ This page is generated from the runtime default audit and reviewed flag-contract
 |---|---|---|---|
 | `default` | `.ssot/reports/profile-defaults/default.json` | `.ssot/reports/profile-defaults/default.md` | `0` |
 | `strict-h1-origin` | `.ssot/reports/profile-defaults/strict-h1-origin.json` | `.ssot/reports/profile-defaults/strict-h1-origin.md` | `2` |
-| `strict-h2-origin` | `.ssot/reports/profile-defaults/strict-h2-origin.json` | `.ssot/reports/profile-defaults/strict-h2-origin.md` | `91` |
-| `strict-h3-edge` | `.ssot/reports/profile-defaults/strict-h3-edge.json` | `.ssot/reports/profile-defaults/strict-h3-edge.md` | `137` |
-| `strict-mtls-origin` | `.ssot/reports/profile-defaults/strict-mtls-origin.json` | `.ssot/reports/profile-defaults/strict-mtls-origin.md` | `97` |
+| `strict-h2-origin` | `.ssot/reports/profile-defaults/strict-h2-origin.json` | `.ssot/reports/profile-defaults/strict-h2-origin.md` | `93` |
+| `strict-h3-edge` | `.ssot/reports/profile-defaults/strict-h3-edge.json` | `.ssot/reports/profile-defaults/strict-h3-edge.md` | `140` |
+| `strict-mtls-origin` | `.ssot/reports/profile-defaults/strict-mtls-origin.json` | `.ssot/reports/profile-defaults/strict-mtls-origin.md` | `99` |
 | `static-origin` | `.ssot/reports/profile-defaults/static-origin.json` | `.ssot/reports/profile-defaults/static-origin.md` | `12` |
