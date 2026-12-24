@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tigrcorn-http"
-version = "0.3.28.dev1"
+version = "0.3.28"
 description = "HTTP utilities for Tigrcorn headers, entity tags, content coding, range requests, and Python web server responses."
 readme = "README.md"
 requires-python = ">=3.11,<3.16"
@@ -29,9 +29,9 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "tigrcorn-core==0.3.28.dev1",
-  "tigrcorn-config==0.3.28.dev1",
-  "tigrcorn-asgi==0.3.28.dev1",
+  "tigrcorn-core==0.3.28",
+  "tigrcorn-config==0.3.28",
+  "tigrcorn-asgi==0.3.28",
 ]
 
 [project.optional-dependencies]
