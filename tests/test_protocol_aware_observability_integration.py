@@ -39,6 +39,7 @@ async def _start_server(*, tls: bool = False, websocket: bool = False) -> tuple[
         ssl_certfile=str(SERVER_CERT) if tls else None,
         ssl_keyfile=str(SERVER_KEY) if tls else None,
     )
+    config.inventory.max_access_records = 32
     server = TigrCornServer(_app, config)
     await server.start()
     listener = server._listeners[0]

@@ -170,12 +170,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--inventory-max-closed-sessions",
         type=int,
         default=None,
-        help="Maximum closed session records per worker (default: 1024, 0: retain none)",
+        help="Maximum closed session records per worker (default: 32, 0: retain none)",
     )
     inventory.add_argument(
         "--inventory-max-closed-connections",
         type=int,
         default=None,
-        help="Maximum eligible closed connection records per worker (default: 1024, 0: retain none)",
+        help="Maximum eligible closed connection records per worker (default: 32, 0: retain none)",
     )
     return parser

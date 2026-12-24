@@ -22,11 +22,11 @@ def test_inventory_retains_the_newest_records_after_connection_churn() -> None:
         "active_connections": 0,
         "active_sessions": 0,
         "active_peers": 0,
-        "connections": 1024,
-        "sessions": 1024,
-        "peers": 1024,
+        "connections": 32,
+        "sessions": 32,
+        "peers": 32,
     }
-    assert set(snapshot["connections"]) == {f"connection:{sequence}" for sequence in range(3977, 5001)}
+    assert set(snapshot["connections"]) == {f"connection:{sequence}" for sequence in range(4969, 5001)}
     for connection_id, connection in snapshot["connections"].items():
         assert snapshot["peers"][connection["peer_id"]]["connection_ids"] == [connection_id]
         session_id, = connection["session_ids"]

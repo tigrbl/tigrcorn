@@ -12426,7 +12426,7 @@
       "claim_text": "Per-worker diagnostic history limit for closed sessions. Zero immediately evicts eligible records.",
       "config_path": "inventory.max_closed_sessions",
       "contract_id": "inventory_max_closed_sessions",
-      "default": 1024,
+      "default": 32,
       "deployment_profiles": [
         "http1_baseline",
         "http2_tls",
@@ -12438,7 +12438,7 @@
       "flag_strings": [
         "--inventory-max-closed-sessions"
       ],
-      "help_text": "Maximum closed session records per worker (default: 1024, 0: retain none)",
+      "help_text": "Maximum closed session records per worker (default: 32, 0: retain none)",
       "interop_scenarios": [],
       "parser_default": null,
       "performance_profiles": [],
@@ -12486,7 +12486,7 @@
       "claim_text": "Per-worker diagnostic history limit for closed connections. Zero immediately evicts eligible records.",
       "config_path": "inventory.max_closed_connections",
       "contract_id": "inventory_max_closed_connections",
-      "default": 1024,
+      "default": 32,
       "deployment_profiles": [
         "http1_baseline",
         "http2_tls",
@@ -12498,7 +12498,7 @@
       "flag_strings": [
         "--inventory-max-closed-connections"
       ],
-      "help_text": "Maximum eligible closed connection records per worker (default: 1024, 0: retain none)",
+      "help_text": "Maximum eligible closed connection records per worker (default: 32, 0: retain none)",
       "interop_scenarios": [],
       "parser_default": null,
       "performance_profiles": [],

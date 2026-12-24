@@ -9,6 +9,7 @@ from logging import Logger
 from pathlib import Path
 from typing import Any
 
+from tigrcorn_config.model.inventory import DEFAULT_ACCESS_HISTORY
 from tigrcorn_config.logging_contract import (
     LoggingConfigError as LoggingConfigError,
     ResolvedLoggingConfig as ResolvedLoggingConfig,
@@ -128,7 +129,7 @@ class CloseAfterEmitFileHandler(logging.Handler):
 class AccessLogger:
     def __init__(
         self, logger: Logger, *, enabled: bool = True, fmt: str | None = None,
-        max_access_records: int = 32,
+        max_access_records: int = DEFAULT_ACCESS_HISTORY,
     ) -> None:
         if type(max_access_records) is not int or max_access_records < 0:
             raise ValueError("max_access_records must be a nonnegative integer")

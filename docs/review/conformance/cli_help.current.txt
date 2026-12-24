@@ -473,7 +473,7 @@ Transport admission:
 Diagnostic inventory:
   --inventory-max-closed-sessions INVENTORY_MAX_CLOSED_SESSIONS
                         Maximum closed session records per worker (default:
-                        1024, 0: retain none)
+                        32, 0: retain none)
   --inventory-max-closed-connections INVENTORY_MAX_CLOSED_CONNECTIONS
                         Maximum eligible closed connection records per worker
-                        (default: 1024, 0: retain none)
+                        (default: 32, 0: retain none)

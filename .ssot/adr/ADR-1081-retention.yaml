@@ -26,7 +26,7 @@ body: |-
 
   ## Decision
 
-  - Give each worker independent caps on closed session records and eligible closed connection records. Each cap defaults to 1,024. Operators can configure the caps through TOML and matching CLI flags. CLI values take precedence over TOML values. Zero removes eligible closed records immediately.
+  - Give each worker independent caps on closed session records and eligible closed connection records. Each cap defaults to 32. Operators can configure the caps through TOML and matching CLI flags. CLI values take precedence over TOML values. Zero removes eligible closed records immediately.
   - Enforce the caps on close. Evict the oldest eligible records by first close order. Active records are exempt. A closed connection becomes eligible when its last active session closes, using its original close position. A repeated close preserves that position. Closed connections awaiting their last session can temporarily raise the total above the connection cap.
   - Unlink an evicted session from its parent. Evicting a connection removes its remaining closed sessions and unlinks it from its peer. Remove the peer when its last retained connection goes away. Cascading cleanup can leave fewer closed sessions than the session cap allows.
   - Preserve the deterministic snapshot shape. Totals describe records still retained, including active records. Closed records within the caps may remain visible during idle periods.
