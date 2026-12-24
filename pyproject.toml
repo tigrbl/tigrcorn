@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tigrcorn"
-version = "0.3.27"
+version = "0.3.28.dev1"
 description = "ASGI3 Python web server with built-in HTTP/1.1, HTTP/2, HTTP/3, QUIC, WebSocket, WebTransport, TLS, and certification tooling."
 readme = "PYPI_README.md"
 requires-python = ">=3.11,<3.16"
@@ -32,21 +32,21 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-    "tigrcorn-core==0.3.27",
-    "tigrcorn-quic-cc==0.3.27",
-    "tigrcorn-quic-cc-reno==0.3.27",
-    "tigrcorn-config==0.3.27",
-    "tigrcorn-asgi==0.3.27",
-    "tigrcorn-contract==0.3.27",
-    "tigrcorn-transports==0.3.27",
-    "tigrcorn-protocols==0.3.27",
-    "tigrcorn-http==0.3.27",
-    "tigrcorn-security==0.3.27",
-    "tigrcorn-runtime==0.3.27",
-    "tigrcorn-static==0.3.27",
-    "tigrcorn-observability==0.3.27",
-    "tigrcorn-compat==0.3.27",
-    "tigrcorn-certification==0.3.27",
+    "tigrcorn-core==0.3.28.dev1",
+    "tigrcorn-quic-cc==0.3.28.dev1",
+    "tigrcorn-quic-cc-reno==0.3.28.dev1",
+    "tigrcorn-config==0.3.28.dev1",
+    "tigrcorn-asgi==0.3.28.dev1",
+    "tigrcorn-contract==0.3.28.dev1",
+    "tigrcorn-transports==0.3.28.dev1",
+    "tigrcorn-protocols==0.3.28.dev1",
+    "tigrcorn-http==0.3.28.dev1",
+    "tigrcorn-security==0.3.28.dev1",
+    "tigrcorn-runtime==0.3.28.dev1",
+    "tigrcorn-static==0.3.28.dev1",
+    "tigrcorn-observability==0.3.28.dev1",
+    "tigrcorn-compat==0.3.28.dev1",
+    "tigrcorn-certification==0.3.28.dev1",
     "tigr-asgi-contract==0.3.8",
 ]
 

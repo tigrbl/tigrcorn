@@ -57,10 +57,12 @@ body: |-
 
   Each server worker shall apply these limits to its own diagnostic inventory.
 
+  Access log emission is independent of retention. Set `[inventory].max_access_records` to a positive integer to keep recent HTTP and WebSocket records. The default is zero.
+
   | Record type | TOML key | CLI flag | Default |
   | --- | --- | --- | ---: |
-  | Closed protocol sessions | `[inventory].max_closed_sessions` | `--inventory-max-closed-sessions` | 1024 |
-  | Closed connections eligible for eviction | `[inventory].max_closed_connections` | `--inventory-max-closed-connections` | 1024 |
+  | Closed protocol sessions | `[inventory].max_closed_sessions` | `--inventory-max-closed-sessions` | 32 |
+  | Closed connections eligible for eviction | `[inventory].max_closed_connections` | `--inventory-max-closed-connections` | 32 |
 
   - Accept nonnegative integers. Reject negative values, booleans, non-integer values, unknown inventory keys, and malformed inventory tables. An explicit CLI value overrides the corresponding TOML value, including zero. Omitted values follow normal configuration precedence. Zero removes eligible closed records immediately.
   - Apply the session cap on session close. Evict the oldest closed sessions first, including sessions on active connections. Remove each evicted session ID from its parent connection.
@@ -70,7 +72,7 @@ body: |-
 
   ### Acceptance
 
-  - At the defaults, complete one warm-up request and 5,000 more fresh HTTP/1.1 connections, with one request per connection. After teardown and through idle, the snapshot contains the newest 1,024 closed connections, their 1,024 closed sessions, and zero active connections and sessions. All retained peer, connection, and session references resolve.
+  - At the defaults, complete one warm-up request and 5,000 more fresh HTTP/1.1 connections, with one request per connection. After teardown and through idle, the snapshot contains the newest 32 closed connections, their 32 closed sessions, and zero active connections and sessions. All retained peer, connection, and session references resolve.
   - With one HTTP/1.1 keep-alive connection, complete more requests than the configured session cap. The connection stays active and visible. Only the newest closed sessions within the cap remain, with matching session IDs on the connection.
   - Exercise a closed parent with an active child session, repeated closes, and zero limits. Verify deferral, original close order, cascading cleanup, and active-record preservation.
   - Verify TOML defaults and overrides, CLI precedence including zero, invalid input rejection, and preservation of resolved limits across worker configuration serialization.

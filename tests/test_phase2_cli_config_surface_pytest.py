@@ -21,8 +21,8 @@ import pytest
 
 def test_inventory_limits_follow_config_precedence_and_round_trip(tmp_path):
     defaults = default_config().inventory
-    assert defaults.max_access_records == 32
-    assert defaults.max_closed_sessions == defaults.max_closed_connections == 1024
+    assert defaults.max_access_records == 0
+    assert defaults.max_closed_sessions == defaults.max_closed_connections == 32
     path = tmp_path / "tigrcorn.toml"
     path.write_text("[inventory]\nmax_access_records = 9\nmax_closed_sessions = 7\nmax_closed_connections = 5\n", encoding="utf-8")
     parser = build_parser()

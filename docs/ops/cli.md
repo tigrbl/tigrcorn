@@ -50,17 +50,17 @@ Use this model whenever you document or debug configuration behavior. The CLI is
 
 ## Diagnostic inventory retention
 
-Each worker retains up to 1,024 closed protocol sessions and 1,024 eligible
+Each worker retains up to 32 closed protocol sessions and 32 eligible
 closed connections by default. The server TOML file can set either limit.
 
 ```toml
 [inventory]
-max_access_records = 32
-max_closed_sessions = 1024
-max_closed_connections = 1024
+max_access_records = 0
+max_closed_sessions = 32
+max_closed_connections = 32
 ```
 
-Set `inventory.max_access_records` in the configuration file to control the shared HTTP and WebSocket access history per worker. The default keeps the latest 32 events. Zero disables retention while preserving access log emission.
+Set `inventory.max_access_records` in the configuration file to control the shared HTTP and WebSocket access history per worker. The default of zero preserves access log emission without retaining events in memory. Set a positive limit to retain that many recent events.
 
 Use `--inventory-max-closed-sessions` or `--inventory-max-closed-connections`
 to override the corresponding setting. Both accept nonnegative integers.

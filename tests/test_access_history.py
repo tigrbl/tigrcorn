@@ -8,9 +8,19 @@ from tigrcorn_observability.logging import AccessLogger
 from tigrcorn_runtime.server.runner import TigrCornServer
 
 
-def test_access_history_plateaus_across_protocols():
+def test_default_emits_without_retaining_records():
     logger = Mock()
     access = AccessLogger(logger)
+    access.log_http(None, "GET", "/", 200, "HTTP/1.1")
+    access.log_ws(None, "/", "open")
+    assert logger.info.call_count == 2
+    assert access.observability_records.maxlen == 0
+    assert not access.observability_records
+
+
+def test_access_history_plateaus_across_protocols():
+    logger = Mock()
+    access = AccessLogger(logger, max_access_records=32)
     for index in range(2500):
         access.log_http(None, "GET", f"/{index}", 200, "HTTP/1.1")
         access.log_ws(None, f"/{index}", "open")

@@ -29,7 +29,7 @@ async def _request(port, index):
 async def _replay():
     warmup_connections = 1
     additional_connections = 5000
-    history_limit = 1024
+    history_limit = 32
     idle_seconds = 10
     config = build_config(
         host="127.0.0.1", port=0, lifespan="off", http_versions=["1.1"], access_log=False,
