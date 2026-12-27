@@ -4,7 +4,16 @@ import asyncio
 
 from tigrcorn.config.defaults import default_config
 from tigrcorn.observability.logging import AccessLogger, configure_logging
-from tigrcorn.protocols.http2.codec import FLAG_END_HEADERS, FLAG_END_STREAM, FRAME_DATA, FRAME_HEADERS, FrameBuffer, HTTP2Frame
+from tigrcorn.protocols.http2.codec import (
+    FLAG_END_HEADERS,
+    FLAG_END_STREAM,
+    FRAME_DATA,
+    FRAME_HEADERS,
+    FRAME_RST_STREAM,
+    H2_INTERNAL_ERROR,
+    FrameBuffer,
+    HTTP2Frame,
+)
 from tigrcorn.protocols.http2.handler import HTTP2ConnectionHandler
 from tigrcorn.protocols.http2.hpack import encode_header_block
 
@@ -39,14 +48,14 @@ def _headers() -> bytes:
     )
 
 
-def _data_frames(raw_writes: list[bytes]):
+def _frames(raw_writes: list[bytes]):
     frames = FrameBuffer()
     for raw in raw_writes:
         frames.feed(raw)
-    return [frame for frame in frames.pop_all() if frame.frame_type == FRAME_DATA]
+    return list(frames.pop_all())
 
 
-def test_http2_app_failure_after_partial_live_response_closes_local_stream_side():
+def test_http2_app_failure_after_partial_live_response_resets_stream():
     async def scenario() -> None:
         response_started = asyncio.Event()
 
@@ -70,17 +79,22 @@ def test_http2_app_failure_after_partial_live_response_closes_local_stream_side(
         )
         handler.state.remote_settings_seen = True
         await handler._handle_headers(HTTP2Frame(frame_type=FRAME_HEADERS, flags=FLAG_END_HEADERS, stream_id=1, payload=_headers()))
+        task = handler.stream_tasks[1]
         await asyncio.sleep(0)
         await handler._handle_data(HTTP2Frame(frame_type=FRAME_DATA, flags=0, stream_id=1, payload=b"first"))
         await asyncio.wait_for(response_started.wait(), timeout=1)
-        await asyncio.sleep(0.05)
+        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), timeout=1)
+        if not task.cancelled():
+            task.result()
 
-        data_frames = _data_frames(handler.writer.writes)
-        assert any(frame.payload == b"partial" and not (frame.flags & FLAG_END_STREAM) for frame in data_frames)
-        assert any(frame.payload == b"" and frame.flags & FLAG_END_STREAM for frame in data_frames)
-        state = handler.streams.find(1)
-        assert state is not None
-        assert state.local_closed is True
-        assert state.end_stream_received is False
+        # A clean END_STREAM would misrepresent a truncated response as complete.
+        frames = [frame for frame in _frames(handler.writer.writes) if frame.stream_id == 1]
+        assert [frame.frame_type for frame in frames] == [FRAME_HEADERS, FRAME_DATA, FRAME_RST_STREAM]
+        assert frames[1].payload == b"partial"
+        assert not any(frame.flags & FLAG_END_STREAM for frame in frames[:2])
+        assert frames[2].payload == H2_INTERNAL_ERROR.to_bytes(4, "big")
+        assert handler.streams.is_closed(1)
+        assert 1 not in handler.stream_tasks
+        assert 1 not in handler.stream_work_leases
 
     asyncio.run(scenario())
