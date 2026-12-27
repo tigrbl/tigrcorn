@@ -49,14 +49,28 @@ class PrebufferedReader:
             idx = self._buffer.find(separator)
             if idx != -1:
                 end = idx + len(separator)
+                if limit is not None and end > limit:
+                    raise asyncio.LimitOverrunError(
+                        "separator is found beyond the configured limit",
+                        consumed=end,
+                    )
                 data = bytes(self._buffer[:end])
                 del self._buffer[:end]
                 return data
-            if limit is not None and len(self._buffer) > limit:
-                raise asyncio.LimitOverrunError("separator is not found, and chunk exceed the limit", consumed=len(self._buffer))
-            chunk = await self._reader.read(max(1, read_chunk_size))
+            if limit is not None and len(self._buffer) >= limit:
+                raise asyncio.LimitOverrunError(
+                    "separator is not found within the configured limit",
+                    consumed=len(self._buffer),
+                )
+            read_size = max(1, read_chunk_size)
+            if limit is not None:
+                read_size = min(read_size, limit - len(self._buffer))
+            chunk = await self._reader.read(read_size)
             if not chunk:
                 raise asyncio.IncompleteReadError(partial=bytes(self._buffer), expected=None)
             self._buffer.extend(chunk)
             if limit is not None and len(self._buffer) > limit:
-                raise asyncio.LimitOverrunError("separator is not found, and chunk exceed the limit", consumed=len(self._buffer))
+                raise asyncio.LimitOverrunError(
+                    "separator is not found within the configured limit",
+                    consumed=len(self._buffer),
+                )

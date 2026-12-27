@@ -129,6 +129,25 @@ def test_http3_control_plane_rejects_invalid_headers_and_truncated_frames() -> N
         decode_frame(encode_quic_varint(1) + encode_quic_varint(5) + b'ab')
 
 
+def test_http3_runtime_trace_retains_only_recent_events() -> None:
+    handler = _http3_handler()
+    capacity = handler._WEBTRANSPORT_TRACE_CAPACITY
+
+    for sequence in range(capacity + 2):
+        handler.trace_webtransport("quic.packet.receive", sequence=sequence)
+
+    assert handler.webtransport_trace.maxlen == capacity
+    assert len(handler.webtransport_trace) == capacity
+    assert handler.webtransport_trace[0] == {
+        "event": "quic.packet.receive",
+        "sequence": 2,
+    }
+    assert handler.webtransport_trace[-1] == {
+        "event": "quic.packet.receive",
+        "sequence": capacity + 1,
+    }
+
+
 def test_qpack_error_handling_blocks_until_encoder_stream_arrives() -> None:
     encoder = QpackEncoder(max_table_capacity=256, blocked_streams=1)
     decoder = QpackDecoder(max_table_capacity=256, blocked_streams=1)

@@ -46,11 +46,77 @@ def test_recovery_state_is_tracked_per_path_after_rebinding():
     mover = QuicConnection(is_client=True, secret=b'shared', local_cid=b'cli1cli1', remote_cid=b'srv1srv1')
     stationary.receive_datagram(mover.send_stream_data(0, b'first', fin=False), addr=('127.0.0.1', 1000))
     first_path = stationary.recovery
-    stationary.receive_datagram(mover.send_stream_data(4, b'second', fin=False), addr=('127.0.0.1', 1001))
+    candidate_events = stationary.receive_datagram(
+        mover.send_stream_data(4, b'second', fin=False),
+        addr=('127.0.0.1', 1001),
+    )
+    assert not any(event.kind == 'path_migrated' for event in candidate_events)
+    assert stationary.recovery is first_path
+
+    challenge_seen = False
+    for datagram in stationary.take_pending_datagrams():
+        events = mover.receive_datagram(datagram)
+        challenge_seen = challenge_seen or any(event.kind == 'path_challenge' for event in events)
+    assert challenge_seen
+    validation_events = []
+    for datagram in mover.take_pending_datagrams():
+        validation_events.extend(
+            stationary.receive_datagram(datagram, addr=('127.0.0.1', 1001))
+        )
+    assert any(event.kind == 'path_migrated' for event in validation_events)
     second_path = stationary.recovery
     assert first_path is not second_path
     assert ('127.0.0.1', 1000) in stationary._path_states
     assert ('127.0.0.1', 1001) in stationary._path_states
+
+
+def test_integrity_error_cannot_nominate_or_activate_a_new_path():
+    stationary = QuicConnection(is_client=False, secret=b'shared', local_cid=b'srv1srv1', remote_cid=b'cli1cli1')
+    mover = QuicConnection(is_client=True, secret=b'shared', local_cid=b'cli1cli1', remote_cid=b'srv1srv1')
+    original_addr = ('127.0.0.1', 1000)
+    spoofed_addr = ('192.0.2.55', 9000)
+    stationary.receive_datagram(mover.send_stream_data(0, b'first', fin=False), addr=original_addr)
+    original_recovery = stationary.recovery
+    tampered = bytearray(mover.send_stream_data(4, b'tampered', fin=False))
+    tampered[-1] ^= 0x01
+
+    events = stationary.receive_datagram(bytes(tampered), addr=spoofed_addr)
+
+    assert any(event.kind == 'integrity_error' for event in events)
+    assert not any(event.kind in {'path_candidate', 'path_migrated'} for event in events)
+    assert stationary._path_addr == original_addr
+    assert stationary.recovery is original_recovery
+    assert spoofed_addr not in stationary._path_states
+
+
+def test_path_response_must_arrive_from_the_challenged_address():
+    stationary = QuicConnection(is_client=False, secret=b'shared', local_cid=b'srv1srv1', remote_cid=b'cli1cli1')
+    mover = QuicConnection(is_client=True, secret=b'shared', local_cid=b'cli1cli1', remote_cid=b'srv1srv1')
+    original_addr = ('127.0.0.1', 1000)
+    candidate_addr = ('127.0.0.1', 1001)
+    wrong_addr = ('127.0.0.1', 1002)
+    stationary.receive_datagram(mover.send_stream_data(0, b'first', fin=False), addr=original_addr)
+    stationary.receive_datagram(mover.send_stream_data(4, b'second', fin=False), addr=candidate_addr)
+    challenge = next(
+        data
+        for data, path_key in stationary._path_challenge_paths.items()
+        if path_key == candidate_addr
+    )
+
+    wrong_source_events = stationary.receive_datagram(
+        mover.path_response(challenge), addr=wrong_addr
+    )
+
+    assert not any(event.kind == 'path_migrated' for event in wrong_source_events)
+    assert stationary._path_addr == original_addr
+    assert not stationary._path_states[candidate_addr].validated
+
+    matching_events = stationary.receive_datagram(
+        mover.path_response(challenge), addr=candidate_addr
+    )
+    assert any(event.kind == 'path_migrated' for event in matching_events)
+    assert stationary._path_addr == candidate_addr
+    assert stationary._path_states[candidate_addr].validated
 
 def test_handler_defers_and_flushes_recovery_blocked_datagrams():
     async def app(scope, receive, send):

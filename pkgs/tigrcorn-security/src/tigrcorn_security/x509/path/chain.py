@@ -58,7 +58,7 @@ def _verify_server_path(
 ) -> tuple[x509.Certificate, ...]:
     if not _HAS_X509_VERIFICATION:
         return _manual_verified_chain(chain, trust_roots, server_name=server_name, moment=moment, policy=policy)
-    subject = _server_subject(server_name) if server_name else _first_subject_alt_name(chain[0])
+    subject = _server_subject(server_name)
     builder = _build_policy_builder(trust_roots, moment=moment, max_chain_depth=policy.max_chain_depth)
     verifier = builder.build_server_verifier(subject)
     return tuple(verifier.verify(chain[0], list(chain[1:])))

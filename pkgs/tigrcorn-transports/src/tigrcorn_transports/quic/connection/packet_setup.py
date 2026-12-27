@@ -108,8 +108,8 @@ class QuicPacketSetupMixin:
             return
         if self.handshake_driver is not None:
             raise ProtocolError("application packet protection keys are not available")
-        client = derive_secret(self.secret, b"client 1rtt")
-        server = derive_secret(self.secret, b"server 1rtt")
+        client = derive_secret(self._non_tls_traffic_secret, b"client 1rtt")
+        server = derive_secret(self._non_tls_traffic_secret, b"server 1rtt")
         self.client_1rtt_keys = derive_quic_packet_protection_keys(client)
         self.server_1rtt_keys = derive_quic_packet_protection_keys(server)
         self._client_application_secret = client

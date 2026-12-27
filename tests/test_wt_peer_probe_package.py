@@ -10,6 +10,7 @@ from tigrcorn.ssot_baseline import iter_feature_baselines
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ROOT = ROOT / "packages" / "wt-peer-probes"
 PACKAGE_JSON = PACKAGE_ROOT / "package.json"
+COBYCLOUD_ACTIONS_SHA = "0d4599186861a2e4205ac655e5a06de3cd35dc2c"
 BROWSER_PEERS = {
     "chromium": "Chromium",
     "firefox": "Firefox",
@@ -115,7 +116,11 @@ def test_wt_peer_probe_package_has_ci_and_publish_rails() -> None:
     publish_peer_steps = publish["jobs"]["wt-peer-probes-browser-tests"]["steps"]
     release_steps = publish["jobs"]["publish-wt-peer-probes-github-release"]["steps"]
     npm_steps = publish["jobs"]["publish-wt-peer-probes-npmjs"]["steps"]
-    release_action = next(step for step in release_steps if step.get("uses") == "cobycloud/actions/actions/github-release@main")
+    release_action = next(
+        step
+        for step in release_steps
+        if step.get("uses") == f"cobycloud/actions/actions/github-release@{COBYCLOUD_ACTIONS_SHA}"
+    )
     assert publish["jobs"]["publish-wt-peer-probes-github-release"]["needs"] == [
         "prepare-release",
         "create-github-tags",
@@ -133,7 +138,12 @@ def test_wt_peer_probe_package_has_ci_and_publish_rails() -> None:
         for step in publish_peer_steps
     )
     assert release_action["with"]["files"] == ".artifacts/wt-peer-probes/*.tgz"
-    publish_step = next(step for step in npm_steps if step.get("uses") == "cobycloud/actions/actions/npm-publish@main" and step["with"].get("dry-run") != "true")
+    publish_step = next(
+        step
+        for step in npm_steps
+        if step.get("uses") == f"cobycloud/actions/actions/npm-publish@{COBYCLOUD_ACTIONS_SHA}"
+        and step["with"].get("dry-run") != "true"
+    )
     assert publish_step["with"]["publish-mode"] == "trusted"
     assert publish_step["with"]["node-version"] == "25"
     assert publish_step["with"]["package-directory"] == "packages/wt-peer-probes"

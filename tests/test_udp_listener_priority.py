@@ -75,6 +75,89 @@ async def _bounded_worker_case() -> None:
         protocol.connection_lost(None)
 
 
+def test_udp_ingress_bounds_datagrams_and_bytes_in_both_lanes() -> None:
+    asyncio.run(_bounded_ingress_case())
+
+
+async def _bounded_ingress_case() -> None:
+    async def callback(_packet, _endpoint) -> None:
+        return None
+
+    protocol = _UDPProtocol(
+        callback,
+        dispatch_workers=2,
+        urgent_queue_max_datagrams=2,
+        normal_queue_max_datagrams=8,
+        urgent_queue_max_bytes=64,
+        normal_queue_max_bytes=4,
+        max_queued_datagrams_per_peer=8,
+    )
+    protocol.connection_made(_Transport())  # type: ignore[arg-type]
+    try:
+        protocol.datagram_received(b"\x80urgent-1", ("127.0.0.1", 50001))
+        protocol.datagram_received(b"\x80urgent-2", ("127.0.0.1", 50002))
+        protocol.datagram_received(b"\x80urgent-3", ("127.0.0.1", 50003))
+        protocol.datagram_received(b"aa", ("127.0.0.1", 50004))
+        protocol.datagram_received(b"bb", ("127.0.0.1", 50005))
+        protocol.datagram_received(b"cc", ("127.0.0.1", 50006))
+
+        assert protocol.urgent_queue.maxsize == 2
+        assert protocol.normal_queue.maxsize == 8
+        assert protocol.ingress_stats() == {
+            "urgent_queue_datagrams": 2,
+            "urgent_queue_bytes": 18,
+            "urgent_dropped_datagrams": 1,
+            "urgent_dropped_bytes": 9,
+            "normal_queue_datagrams": 2,
+            "normal_queue_bytes": 4,
+            "normal_dropped_datagrams": 1,
+            "normal_dropped_bytes": 2,
+        }
+    finally:
+        protocol.connection_lost(None)
+
+
+def test_udp_ingress_peer_quota_preserves_other_peers_and_recovers() -> None:
+    asyncio.run(_peer_quota_case())
+
+
+async def _peer_quota_case() -> None:
+    received: list[bytes] = []
+
+    async def callback(packet, _endpoint) -> None:
+        received.append(packet.data)
+
+    protocol = _UDPProtocol(
+        callback,
+        dispatch_workers=2,
+        urgent_queue_max_datagrams=4,
+        normal_queue_max_datagrams=4,
+        urgent_queue_max_bytes=64,
+        normal_queue_max_bytes=64,
+        max_queued_datagrams_per_peer=2,
+    )
+    protocol.connection_made(_Transport())  # type: ignore[arg-type]
+    crowded_peer = ("127.0.0.1", 50000)
+    other_peer = ("127.0.0.1", 50001)
+    try:
+        protocol.datagram_received(b"first", crowded_peer)
+        protocol.datagram_received(b"second", crowded_peer)
+        protocol.datagram_received(b"dropped", crowded_peer)
+        protocol.datagram_received(b"other", other_peer)
+        await asyncio.wait_for(protocol.normal_queue.join(), timeout=0.2)
+
+        assert received == [b"first", b"second", b"other"]
+        assert protocol.ingress_stats()["normal_dropped_datagrams"] == 1
+
+        protocol.datagram_received(b"after-drain", crowded_peer)
+        await asyncio.wait_for(protocol.normal_queue.join(), timeout=0.2)
+
+        assert received[-1] == b"after-drain"
+        assert protocol.ingress_stats()["normal_queue_bytes"] == 0
+    finally:
+        protocol.connection_lost(None)
+
+
 def test_udp_dispatch_yields_to_initial_under_continuous_media() -> None:
     asyncio.run(_continuous_media_priority_case())
 

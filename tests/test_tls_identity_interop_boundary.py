@@ -56,7 +56,7 @@ from tigrcorn.security.tls13.handshake import (
     generate_self_signed_certificate,
 )
 from tigrcorn.security.tls13.messages import decode_handshake_message, decode_handshake_messages
-from tigrcorn.security.x509.path import CertificatePurpose, CertificateValidationPolicy, RevocationFetchPolicy, RevocationMode
+from tigrcorn.security.x509.path import CertificatePurpose, CertificateValidationPolicy, RevocationFetchPolicy, RevocationMaterial, RevocationMode
 
 
 from tests.support.tls_identity_interop import (
@@ -96,6 +96,7 @@ def test_backend_control_builds_tls_context_with_explicit_alpn_and_client_auth()
             ssl_require_client_cert=True,
             alpn_protocols=['h2', 'http/1.1'],
             ocsp_mode='require',
+            crl_mode='require',
             revocation_fetch=False,
         )
         context = build_server_ssl_context(listener)
@@ -103,6 +104,8 @@ def test_backend_control_builds_tls_context_with_explicit_alpn_and_client_auth()
     assert context.alpn_protocols == ('h2', 'http/1.1')
     assert context.require_client_certificate is True
     assert context.validation_policy.revocation_mode is RevocationMode.REQUIRE
+    assert context.validation_policy.ocsp_mode is RevocationMode.REQUIRE
+    assert context.validation_policy.crl_mode is RevocationMode.REQUIRE
 
 
 def test_tls13_record_layer_round_trips_application_plaintext() -> None:
@@ -341,7 +344,121 @@ def test_ocsp_policy_soft_fail_and_require_modes_diverge() -> None:
         verify_certificate_chain([pem_certificate(leaf), pem_certificate(issuer)], [pem_certificate(root), pem_certificate(issuer)], policy=require_policy)
 
 
+def test_ocsp_success_cannot_bypass_an_independently_required_crl() -> None:
+    factory = CertificateFactory()
+    root, root_key = factory.make_ca('Root CA')
+    leaf, _ = factory.make_client_leaf('client.example', issuer_cert=root, issuer_key=root_key)
+    good_ocsp = factory.make_ocsp_response(
+        leaf,
+        root,
+        root_key,
+        cert_status=ocsp.OCSPCertStatus.GOOD,
+        next_update=_NOW + timedelta(minutes=30),
+    )
+    revoked = (
+        x509.RevokedCertificateBuilder()
+        .serial_number(leaf.serial_number)
+        .revocation_date(_NOW - timedelta(minutes=1))
+        .build()
+    )
+    revoked_crl = (
+        x509.CertificateRevocationListBuilder()
+        .issuer_name(root.subject)
+        .last_update(_NOW - timedelta(minutes=5))
+        .next_update(_NOW + timedelta(days=1))
+        .add_revoked_certificate(revoked)
+        .sign(root_key, hashes.SHA256())
+    )
+    clean_crl = (
+        x509.CertificateRevocationListBuilder()
+        .issuer_name(root.subject)
+        .last_update(_NOW - timedelta(minutes=5))
+        .next_update(_NOW + timedelta(days=1))
+        .sign(root_key, hashes.SHA256())
+    )
+    required_policy = CertificateValidationPolicy(
+        purpose=CertificatePurpose.CLIENT_AUTH,
+        revocation_mode=RevocationMode.REQUIRE,
+        revocation_material=RevocationMaterial(
+            crls=(revoked_crl,),
+            ocsp_responses=(good_ocsp,),
+        ),
+        revocation_fetch_policy=None,
+        ocsp_mode=RevocationMode.REQUIRE,
+        crl_mode=RevocationMode.REQUIRE,
+    )
+    with pytest.raises(ProtocolError, match='revoked'):
+        verify_certificate_chain(
+            [pem_certificate(leaf)],
+            [pem_certificate(root)],
+            policy=required_policy,
+        )
+
+    missing_crl_policy = CertificateValidationPolicy(
+        purpose=CertificatePurpose.CLIENT_AUTH,
+        revocation_mode=RevocationMode.REQUIRE,
+        revocation_material=RevocationMaterial(ocsp_responses=(good_ocsp,)),
+        revocation_fetch_policy=None,
+        ocsp_mode=RevocationMode.REQUIRE,
+        crl_mode=RevocationMode.REQUIRE,
+    )
+    with pytest.raises(ProtocolError, match='required CRL source'):
+        verify_certificate_chain(
+            [pem_certificate(leaf)],
+            [pem_certificate(root)],
+            policy=missing_crl_policy,
+        )
+
+    complete_policy = CertificateValidationPolicy(
+        purpose=CertificatePurpose.CLIENT_AUTH,
+        revocation_mode=RevocationMode.REQUIRE,
+        revocation_material=RevocationMaterial(
+            crls=(clean_crl,),
+            ocsp_responses=(good_ocsp,),
+        ),
+        revocation_fetch_policy=None,
+        ocsp_mode=RevocationMode.REQUIRE,
+        crl_mode=RevocationMode.REQUIRE,
+    )
+    verified = verify_certificate_chain(
+        [pem_certificate(leaf)],
+        [pem_certificate(root)],
+        policy=complete_policy,
+    )
+    assert verified.serial_number == leaf.serial_number
+
+    soft_fail_crl_policy = CertificateValidationPolicy(
+        purpose=CertificatePurpose.CLIENT_AUTH,
+        revocation_mode=RevocationMode.REQUIRE,
+        revocation_material=RevocationMaterial(ocsp_responses=(good_ocsp,)),
+        revocation_fetch_policy=None,
+        ocsp_mode=RevocationMode.REQUIRE,
+        crl_mode=RevocationMode.SOFT_FAIL,
+    )
+    soft_fail_verified = verify_certificate_chain(
+        [pem_certificate(leaf)],
+        [pem_certificate(root)],
+        policy=soft_fail_crl_policy,
+    )
+    assert soft_fail_verified.serial_number == leaf.serial_number
+
+
 def test_https_service_identity_enforces_hostname_match() -> None:
     cert_pem, _key_pem = generate_self_signed_certificate('server.example')
     with pytest.raises(ProtocolError, match='subjectAltName'):
         verify_certificate_chain([cert_pem], [cert_pem], server_name='wrong.example')
+
+
+def test_https_service_identity_requires_independent_server_name() -> None:
+    cert_pem, _key_pem = generate_self_signed_certificate('server.example')
+    with pytest.raises(ProtocolError, match='non-empty server name or IP address'):
+        verify_certificate_chain([cert_pem], [cert_pem])
+    with pytest.raises(ProtocolError, match='non-empty server name or IP address'):
+        verify_certificate_chain([cert_pem], [cert_pem], server_name='')
+
+
+@pytest.mark.parametrize('server_name', ('.', 'not a host name'))
+def test_https_service_identity_rejects_invalid_server_name(server_name: str) -> None:
+    cert_pem, _key_pem = generate_self_signed_certificate('server.example')
+    with pytest.raises(ProtocolError, match='valid DNS name or IP address'):
+        verify_certificate_chain([cert_pem], [cert_pem], server_name=server_name)

@@ -19,6 +19,14 @@ from .models import (
 
 
 class StaticRepresentationMixin:
+    def _resolve_contained_path(self, candidate: Path) -> Path | None:
+        try:
+            candidate = candidate.resolve()
+            candidate.relative_to(self.directory)
+        except (OSError, RuntimeError, ValueError):
+            return None
+        return candidate
+
     def _resolve_candidate(self, path: str) -> Path | None:
         decoded = unquote(path or "/")
         if "\x00" in decoded:
@@ -32,19 +40,13 @@ class StaticRepresentationMixin:
             if "\\" in part:
                 return None
             parts.append(part)
-        candidate = self.directory.joinpath(*parts).resolve()
-        try:
-            candidate.relative_to(self.directory)
-        except ValueError:
+        candidate = self._resolve_contained_path(self.directory.joinpath(*parts))
+        if candidate is None:
             return None
         if candidate.is_dir():
             if not self.dir_to_file or not self.index_file:
                 return None
-            candidate = candidate / self.index_file
-        try:
-            candidate.relative_to(self.directory)
-        except ValueError:
-            return None
+            return self._resolve_contained_path(candidate / self.index_file)
         return candidate
 
     @staticmethod
@@ -113,8 +115,8 @@ class StaticRepresentationMixin:
             suffix = PRECOMPRESSED_SIDECAR_SUFFIXES.get(coding)
             if suffix is None:
                 continue
-            sidecar = candidate.with_name(candidate.name + suffix)
-            if not sidecar.exists() or not sidecar.is_file():
+            sidecar = self._resolve_contained_path(candidate.with_name(candidate.name + suffix))
+            if sidecar is None or not sidecar.exists() or not sidecar.is_file():
                 continue
             sidecar_stat = sidecar.stat()
             return SelectedRepresentation(

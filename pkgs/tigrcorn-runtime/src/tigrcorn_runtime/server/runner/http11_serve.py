@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from tigrcorn_asgi.receive import RequestBodyTimeout
 from tigrcorn_asgi.send import HTTPResponseWriter
 from tigrcorn_asgi.scopes.identity import transport_identity
+from tigrcorn_core.utils.proxy import ProxyView
 
 from .imports import *
 
@@ -15,6 +17,7 @@ class _TigrCornServerHTTP11ServeMixin:
         client: tuple[str, int] | None,
         server: tuple[str, int] | tuple[str, None] | None,
         scheme: str,
+        proxy_view: ProxyView,
         scope_extensions: dict | None = None,
         connection_id: str | None = None,
         session_id: str | None = None,
@@ -33,8 +36,7 @@ class _TigrCornServerHTTP11ServeMixin:
                 **self._http11_scope_extensions(request, scope_extensions=scope_extensions),
                 **transport_identity(identity_binding or connection_id, request_id=session_id),
             },
-            root_path=self.config.proxy.root_path,
-            proxy=self.config.proxy,
+            proxy_view=proxy_view,
         )
         receive = self._build_http11_receive(reader, writer, request)
         async def start_stream(response):
@@ -211,6 +213,11 @@ class _TigrCornServerHTTP11ServeMixin:
                 self._connection_inventory.increment_connection_counter(connection_id, 'requests')
             if session_id is not None:
                 self._connection_inventory.increment_session_counter(session_id, 'responses')
+        except RequestBodyTimeout:
+            self.state.metrics.requests_failed += 1
+            if send.live_send is None:
+                await self._write_error(writer, 408, b'request timeout', keep_alive=False)
+            return False
         except RequestBodyTooLarge:
             self.state.metrics.requests_failed += 1
             if send.live_send is not None:

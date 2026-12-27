@@ -14,12 +14,13 @@ from tigrcorn_asgi.scopes.websocket import build_websocket_scope
 from tigrcorn_config.model import ServerConfig
 from tigrcorn_core.errors import ProtocolError
 from tigrcorn_core.types import ASGIApp
+from tigrcorn_core.utils.proxy import ProxyView
 from tigrcorn_observability.logging import AccessLogger
 from tigrcorn_observability.metrics import Metrics
 from tigrcorn_protocols.flow.keepalive import KeepAlivePolicy, KeepAliveRuntime
 from tigrcorn_protocols.http1.serializer import serialize_http11_response_whole
 from tigrcorn_protocols.websocket.codec import close_frame, pong_frame
-from tigrcorn_protocols.websocket.extensions import parse_permessage_deflate_offers
+from tigrcorn_protocols.websocket.extensions import WebSocketMessageTooBig, parse_permessage_deflate_offers
 from tigrcorn_protocols.websocket.frames import (
     OP_BINARY,
     OP_CLOSE,
@@ -50,6 +51,7 @@ class WebSocketConnectionHandler:
         client,
         server,
         scheme: str,
+        proxy_view: ProxyView | None = None,
         scope_extensions: dict | None = None,
         metrics: Metrics | None = None,
     ) -> None:
@@ -62,6 +64,7 @@ class WebSocketConnectionHandler:
         self.client = client
         self.server = server
         self.scheme = scheme
+        self.proxy_view = proxy_view
         self.scope_extensions = dict(scope_extensions or {})
         self.scope_extensions["tigr.websocket.segments"] = {}
         self.metrics = metrics
@@ -109,6 +112,7 @@ class WebSocketConnectionHandler:
             extensions=self.scope_extensions,
             root_path=self.config.proxy.root_path,
             proxy=self.config.proxy,
+            proxy_view=self.proxy_view,
         )
 
     async def handle(self) -> None:
@@ -230,6 +234,9 @@ class WebSocketConnectionHandler:
             except _WebSocketCloseSignal as exc:
                 await self._fail_connection(exc.code, exc.reason)
                 return
+            except WebSocketMessageTooBig:
+                await self._fail_connection(1009, 'message too big')
+                return
             except ProtocolError:
                 await self._fail_connection(1002, 'protocol error')
                 return
@@ -273,7 +280,14 @@ class WebSocketConnectionHandler:
         self._ensure_message_size(current_message_size)
         if frame.fin:
             runtime = self.state.get('permessage_deflate_runtime')
-            payload = runtime.decompress_message(frame.payload) if frame.rsv1 and runtime is not None else frame.payload
+            payload = (
+                runtime.decompress_message(
+                    frame.payload,
+                    max_output_size=self.config.websocket_max_message_size,
+                )
+                if frame.rsv1 and runtime is not None
+                else frame.payload
+            )
             await self._deliver_message(frame.opcode, payload)
             return None, [], False, 0
         return frame.opcode, [frame.payload], frame.rsv1, current_message_size
@@ -300,7 +314,10 @@ class WebSocketConnectionHandler:
             runtime = self.state.get('permessage_deflate_runtime')
             if runtime is None:
                 raise ProtocolError('RSV1 is not negotiated')
-            payload = runtime.decompress_message(payload)
+            payload = runtime.decompress_message(
+                payload,
+                max_output_size=self.config.websocket_max_message_size,
+            )
         await self._deliver_message(fragmented_opcode, payload)
         return None, [], False, 0
 

@@ -16,6 +16,7 @@ from .priority_lock import PriorityLock
 if TYPE_CHECKING:
     from .connect import _HTTP3ConnectTunnel
     from .webtransport import _HTTP3WebTransportSession
+    from tigrcorn_protocols.scheduler.runtime import ConnectionLease
 
 
 @dataclass(slots=True)
@@ -75,3 +76,11 @@ class HTTP3Session:
     quic_congestion_controller_failure_reported: bool = False
     webtransport_negotiation: WebTransportNegotiationResult | None = None
     webtransport_negotiation_frozen: bool = False
+    scheduler_connection_lease: ConnectionLease | None = None
+    closed: bool = False
+    registered_addrs: set[tuple[str, int]] = field(
+        default_factory=set, init=False, repr=False
+    )
+    registered_local_cids: set[bytes] = field(
+        default_factory=set, init=False, repr=False
+    )

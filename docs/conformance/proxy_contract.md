@@ -15,15 +15,16 @@ This file is generated from the runtime proxy contract metadata and the current 
 
 | Field | Sources | Resolution |
 |---|---|---|
-| `client` | `Forwarded.for, X-Forwarded-For, socket peer` | first available source from a trusted immediate peer |
+| `client` | `Forwarded.for, X-Forwarded-For, socket peer` | client-facing element after removing verified proxies from the trusted right edge, preferring Forwarded over X-Forwarded-For |
 | `scheme` | `Forwarded.proto, X-Forwarded-Proto, listener scheme` | Forwarded beats X-Forwarded-Proto when both are present |
 | `server` | `Forwarded.host, X-Forwarded-Host, listener server tuple` | Forwarded host beats X-Forwarded-Host when both are present |
 | `root_path` | `configured root_path, Forwarded.path, X-Forwarded-Prefix, X-Script-Name` | configured root_path is the base prefix; trusted forwarded prefix data is normalized and appended when distinct |
 
 ## Normalization contract
 
-- Forwarded processing uses only the first forwarded-element entry.
-- X-Forwarded-* processing uses only the first CSV token.
+- Repeated forwarding fields are processed in wire order rather than trusting the first field.
+- Forwarded processing walks from the trusted right edge and removes verified proxy hops.
+- X-Forwarded-For walks from the trusted right edge; other X-Forwarded-* fields and X-Script-Name use the rightmost proxy-appended value.
 - Host values normalize bracketed IPv6 host:port forms.
 - Root paths normalize to leading-slash form and strip trailing slashes except for /.
 - When both configured root_path and a trusted forwarded prefix are present, Tigrcorn composes them into a single normalized root_path.

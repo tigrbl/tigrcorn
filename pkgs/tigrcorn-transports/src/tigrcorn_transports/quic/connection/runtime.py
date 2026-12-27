@@ -297,10 +297,12 @@ class QuicConnectionRuntimeMixin:
 
     def can_transmit_datagram(self, datagram: bytes, *, now: float | None = None) -> bool:
         at = time.monotonic() if now is None else now
-        if len(datagram) > self._effective_send_datagram_size():
-            return False
-        if not self.can_send_amplification_limited(len(datagram)):
-            return False
+        path_keys = self._path_keys_for_datagram(datagram)
+        for path_key in path_keys:
+            if len(datagram) > self._effective_send_datagram_size(path_key):
+                return False
+            if not self.can_send_amplification_limited(len(datagram), path_key=path_key):
+                return False
         refs = self._packet_refs_for_datagram(datagram)
         if not refs:
             return self.recovery.can_send(len(datagram), now=at)
@@ -319,8 +321,9 @@ class QuicConnectionRuntimeMixin:
 
     def next_transmit_delay(self, datagram: bytes, *, now: float | None = None) -> float | None:
         at = time.monotonic() if now is None else now
-        if not self.can_send_amplification_limited(len(datagram)):
-            return None
+        for path_key in self._path_keys_for_datagram(datagram):
+            if not self.can_send_amplification_limited(len(datagram), path_key=path_key):
+                return None
         refs = self._packet_refs_for_datagram(datagram)
         if not refs:
             return self.recovery.time_until_send(len(datagram), now=at)
@@ -352,6 +355,8 @@ class QuicConnectionRuntimeMixin:
                 continue
             meta.transmitted = False
             refunded += len(meta.raw)
+            path = self._path_state(meta.path_key)
+            path.bytes_sent = max(0, path.bytes_sent - len(meta.raw))
             if meta.ack_eliciting:
                 self._path_state(meta.path_key).recovery.deactivate_packet(ref[1], packet_space=ref[0], now=time.monotonic())
             changed = True
@@ -373,6 +378,7 @@ class QuicConnectionRuntimeMixin:
                 continue
             meta.transmitted = True
             added += len(meta.raw)
+            self._path_state(meta.path_key).bytes_sent += len(meta.raw)
             if meta.ack_eliciting:
                 self._path_state(meta.path_key).recovery.activate_packet(ref[1], packet_space=ref[0], sent_time=at, now=at)
             changed = True

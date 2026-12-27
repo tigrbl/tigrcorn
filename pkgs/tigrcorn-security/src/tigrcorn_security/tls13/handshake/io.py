@@ -14,7 +14,6 @@ class _QuicTlsMessageIoMixin:
     def receive(self, data: bytes) -> bytes:
         self._receive_buffer.extend(data)
         outbound = bytearray()
-        pending_leaf: x509.Certificate | None = None
         while self._receive_buffer:
             raw_view = bytes(self._receive_buffer)
             try:
@@ -36,11 +35,9 @@ class _QuicTlsMessageIoMixin:
                     self._handle_certificate_request(message)
                     continue
                 if isinstance(message, Certificate):
-                    pending_leaf = self._handle_server_certificate(message)
+                    self._handle_server_certificate(message)
                     continue
                 if isinstance(message, CertificateVerify):
-                    if pending_leaf is None:
-                        pending_leaf = self._load_selected_peer_certificate()
                     self._handle_server_certificate_verify(message)
                     continue
                 if isinstance(message, Finished):
@@ -144,9 +141,39 @@ TLS13_HANDSHAKE_STATE_TABLE: tuple[dict[str, object], ...] = (
     },
     {
         'from': 'client_wait_server',
-        'event': 'server flight validated and Finished processed',
+        'event': 'ServerHello accepted',
+        'to': 'client_wait_encrypted_extensions',
+        'notes': 'client derived handshake secrets and requires EncryptedExtensions next',
+    },
+    {
+        'from': 'client_wait_encrypted_extensions',
+        'event': 'EncryptedExtensions accepted for a full handshake',
+        'to': 'client_wait_server_certificate',
+        'notes': 'non-PSK clients require the server certificate authentication flight',
+    },
+    {
+        'from': 'client_wait_server_certificate',
+        'event': 'trusted server Certificate accepted',
+        'to': 'client_wait_server_certificate_verify',
+        'notes': 'certificate chain and hostname validation completed before signature verification',
+    },
+    {
+        'from': 'client_wait_server_certificate_verify',
+        'event': 'server CertificateVerify accepted',
+        'to': 'client_wait_server_finished',
+        'notes': 'server proved possession of the validated certificate private key',
+    },
+    {
+        'from': 'client_wait_encrypted_extensions',
+        'event': 'EncryptedExtensions accepted for a PSK handshake',
+        'to': 'client_wait_server_finished',
+        'notes': 'PSK resumption authenticates Finished without a certificate flight',
+    },
+    {
+        'from': 'client_wait_server_finished',
+        'event': 'server Finished validated',
         'to': 'complete',
-        'notes': 'client completed certificate verification, Finished, and traffic secret installation',
+        'notes': 'client authenticated the selected handshake mode and installed traffic secrets',
     },
     {
         'from': 'server_wait_client_finished',

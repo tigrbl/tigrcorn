@@ -18,7 +18,12 @@ from tigrcorn_transports.listeners.unix import UnixListener
 from tigrcorn_observability.logging import AccessLogger, configure_logging, resolve_logging_config
 from tigrcorn_observability.metrics import StatsdExporter
 from tigrcorn_observability.tracing import OtelExporter, span
-from tigrcorn_protocols.connect import is_connect_allowed, parse_connect_authority
+from tigrcorn_protocols.connect import (
+    ConnectNotAllowedError,
+    is_connect_allowed,
+    open_connect_connection,
+    parse_connect_authority,
+)
 from tigrcorn_http.alt_svc import configured_alt_svc_values
 from tigrcorn_http.entity import apply_response_entity_semantics, plan_file_backed_response_entity_semantics
 from tigrcorn_protocols.http1.keepalive import apply_keep_alive_policy

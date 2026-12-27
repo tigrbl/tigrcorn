@@ -97,24 +97,33 @@ class HTTP2FlowControlMixin:
             await state.websocket_session.feed_data(payload, end_stream=bool(frame.flags & FLAG_END_STREAM))
         elif state.connect_tunnel is not None:
             await state.connect_tunnel.feed_client_data(payload, end_stream=bool(frame.flags & FLAG_END_STREAM))
-        elif payload:
+        else:
             body_size = state.received_body_size + len(payload)
-            state.unconsumed_body_size += len(payload)
-            if body_size > self.config.max_body_size:
-                if frame.flags & FLAG_END_STREAM:
-                    state.receive_end_stream()
-                await self._reject_oversized_body(state)
-                return
+            if payload:
+                state.unconsumed_body_size += len(payload)
+                if body_size > self.config.max_body_size:
+                    if frame.flags & FLAG_END_STREAM:
+                        state.receive_end_stream()
+                    await self._reject_oversized_body(state)
+                    return
+                if (
+                    state.expected_content_length is not None
+                    and body_size > state.expected_content_length
+                ):
+                    raise ProtocolError("request body exceeds content-length")
             if (
-                state.expected_content_length is not None
-                and body_size > state.expected_content_length
+                frame.flags & FLAG_END_STREAM
+                and state.expected_content_length is not None
+                and body_size != state.expected_content_length
             ):
-                raise ProtocolError("request body exceeds content-length")
-            if state.request_receive is not None:
-                state.received_body_size = body_size
-                await state.request_receive.put_body(payload, more_body=not bool(frame.flags & FLAG_END_STREAM))
-            else:
-                state.append_body(payload)
+                await self._reject_content_length_mismatch(state)
+                return
+            if payload:
+                if state.request_receive is not None:
+                    state.received_body_size = body_size
+                    await state.request_receive.put_body(payload, more_body=not bool(frame.flags & FLAG_END_STREAM))
+                else:
+                    state.append_body(payload)
         if frame.flags & FLAG_END_STREAM:
             state.receive_end_stream()
             if state.request_receive is not None and not payload:

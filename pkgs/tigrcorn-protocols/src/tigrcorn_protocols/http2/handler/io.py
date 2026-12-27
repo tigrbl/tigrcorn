@@ -35,7 +35,16 @@ class HTTP2IOMixin:
             if self._initial_connection_window_increment:
                 await self._write_raw(serialize_window_update(0, self._initial_connection_window_increment))
             if self.keepalive is not None:
-                self.keepalive_task = asyncio.create_task(self._keepalive_loop(), name='tigrcorn-h2-keepalive')
+                try:
+                    self.keepalive_task = self._spawn_protocol_task(
+                        self._keepalive_loop(),
+                        owner=f"http2-keepalive:{self.connection_id or id(self)}",
+                        name="tigrcorn-h2-keepalive",
+                    )
+                except RuntimeError:
+                    if self.metrics is not None:
+                        self.metrics.scheduler_task_rejected()
+                    raise
             while self.running:
                 if self._should_finish_after_peer_goaway():
                     break
@@ -62,7 +71,10 @@ class HTTP2IOMixin:
             return
         if self.prebuffer:
             raise ProtocolError("unexpected HTTP/2 prebuffer state")
-        received = await self.reader.readexactly(len(H2_PREFACE))
+        received = await asyncio.wait_for(
+            self.reader.readexactly(len(H2_PREFACE)),
+            timeout=self.config.http.read_timeout,
+        )
         if received != H2_PREFACE:
             raise ProtocolError("invalid HTTP/2 client preface")
         self.state.preface_seen = True

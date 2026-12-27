@@ -152,6 +152,38 @@ def test_webtransport_cleanup_after_budget_close() -> None:
     assert snapshot["peers"] == ()
 
 
+def test_webtransport_closed_session_history_is_bounded() -> None:
+    manager = WebTransportGovernanceManager(_policy(), max_closed_sessions=2)
+
+    for session_id in ("session-a", "session-b", "session-c"):
+        manager.open_session(session_id, peer_id="peer-a")
+        manager.close_session(session_id, reason="complete")
+
+    snapshot = manager.snapshot()
+
+    assert set(snapshot["sessions"]) == {"session-b", "session-c"}
+    assert snapshot["released_sessions"] == ("session-b", "session-c")
+    assert snapshot["peers"] == ()
+
+
+def test_webtransport_shared_peer_remains_until_last_session_closes() -> None:
+    manager = WebTransportGovernanceManager(_policy(), max_closed_sessions=0)
+    manager.open_session("session-a", peer_id="peer-a")
+    manager.open_session("session-b", peer_id="peer-a")
+
+    closed = manager.close_session("session-a", reason="complete")
+    first_snapshot = manager.snapshot()
+    assert closed["closed"] is True
+    assert first_snapshot["active_sessions"] == ("session-b",)
+    assert first_snapshot["peers"] == ("peer-a",)
+
+    manager.close_session("session-b", reason="complete")
+    snapshot = manager.snapshot()
+    assert snapshot["peers"] == ()
+    assert snapshot["sessions"] == {}
+    assert snapshot["released_sessions"] == ()
+
+
 def test_webtransport_migration_keeps_budgets() -> None:
     manager = _manager()
     manager.send_datagram("session-a", "d1", b"one")

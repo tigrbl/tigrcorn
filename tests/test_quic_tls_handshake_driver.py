@@ -1,6 +1,7 @@
 import unittest
 
 from tigrcorn.security.tls13 import CIPHER_TLS_AES_256_GCM_SHA384
+from tigrcorn.security.tls13.messages import Certificate, CertificateVerify, decode_handshake_messages
 from tigrcorn.transports.quic.handshake import QuicTlsHandshakeDriver, TlsAlertError, TransportParameters, generate_self_signed_certificate
 
 
@@ -39,6 +40,58 @@ class QuicTlsHandshakeDriverTests(unittest.TestCase):
         server = QuicTlsHandshakeDriver(is_client=False, certificate_pem=cert_pem, private_key_pem=key_pem)
         with self.assertRaises(Exception):
             client.receive(server.receive(client.initiate()))
+
+    def test_non_psk_finished_without_server_certificate_is_rejected(self):
+        cert_pem, key_pem = generate_self_signed_certificate('server.example')
+        client = QuicTlsHandshakeDriver(
+            is_client=True,
+            server_name='server.example',
+            trusted_certificates=[cert_pem],
+        )
+        server = QuicTlsHandshakeDriver(
+            is_client=False,
+            server_name='server.example',
+            certificate_pem=cert_pem,
+            private_key_pem=key_pem,
+        )
+        server_flight = decode_handshake_messages(server.receive(client.initiate()))
+        unauthenticated_flight = b''.join(
+            message.encode()
+            for message in server_flight
+            if not isinstance(message, (Certificate, CertificateVerify))
+        )
+
+        with self.assertRaises(TlsAlertError) as ctx:
+            client.receive(unauthenticated_flight)
+
+        self.assertEqual(ctx.exception.description, 10)
+        self.assertFalse(client.complete)
+
+    def test_non_psk_finished_without_certificate_verify_is_rejected(self):
+        cert_pem, key_pem = generate_self_signed_certificate('server.example')
+        client = QuicTlsHandshakeDriver(
+            is_client=True,
+            server_name='server.example',
+            trusted_certificates=[cert_pem],
+        )
+        server = QuicTlsHandshakeDriver(
+            is_client=False,
+            server_name='server.example',
+            certificate_pem=cert_pem,
+            private_key_pem=key_pem,
+        )
+        server_flight = decode_handshake_messages(server.receive(client.initiate()))
+        unsigned_flight = b''.join(
+            message.encode()
+            for message in server_flight
+            if not isinstance(message, CertificateVerify)
+        )
+
+        with self.assertRaises(TlsAlertError) as ctx:
+            client.receive(unsigned_flight)
+
+        self.assertEqual(ctx.exception.description, 10)
+        self.assertFalse(client.complete)
 
     def test_handshake_can_negotiate_tls_aes_256_gcm_sha384(self):
         cert_pem, key_pem = generate_self_signed_certificate('server.example')

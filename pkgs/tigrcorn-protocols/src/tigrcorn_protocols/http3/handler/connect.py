@@ -28,11 +28,16 @@ class _HTTP3ConnectTunnel:
         self.server_output_closed = False
         self.closed = False
 
-    def start(self) -> None:
-        self.relay_task = asyncio.create_task(
-            self._relay_upstream_to_client(),
-            name=f'tigrcorn-h3-connect-{self.stream_id}',
-        )
+    def start(self) -> bool:
+        try:
+            self.relay_task = self.handler._spawn_protocol_task(
+                self._relay_upstream_to_client(),
+                owner=f"http3-connect:{self.stream_id}",
+                name=f"tigrcorn-h3-connect-{self.stream_id}",
+            )
+        except RuntimeError:
+            return False
+        return True
 
     async def feed_client_data(self, chunks: list[bytes], *, end_stream: bool, already_locked: bool = False) -> None:
         if self.closed:
@@ -230,10 +235,22 @@ class HTTP3ConnectMixin:
                 b'scheduler overloaded',
                 end_stream=True,
             )
+        allowlist = self.config.http.connect_allow if self.config.http.connect_policy == 'allowlist' else None
         try:
             upstream_reader, upstream_writer = await asyncio.wait_for(
-                asyncio.open_connection(host, port),
+                open_connect_connection(host, port, allowlist=allowlist),
                 timeout=getattr(self.config, 'read_timeout', 5.0),
+            )
+        except ConnectNotAllowedError:
+            self._release_stream_work_lease(session, stream_id)
+            self.access_logger.log_http(session.addr, 'CONNECT', authority, 403, 'HTTP/3')
+            return self._build_http3_response_datagrams_locked(
+                session,
+                stream_id,
+                403,
+                [(b'content-type', b'text/plain')],
+                b'connect denied',
+                end_stream=True,
             )
         except Exception:
             self._release_stream_work_lease(session, stream_id)
@@ -265,7 +282,28 @@ class HTTP3ConnectMixin:
                 stream_ids=(str(stream_id),),
                 metadata={'authority': authority, 'protocol': 'http3'},
             )
-        tunnel.start()
+        if not tunnel.start():
+            session.connect_tunnels.pop(stream_id, None)
+            if self.connection_inventory is not None:
+                self.connection_inventory.close_session(
+                    f"{self._connection_id_for_session(session)}:connect:{stream_id}",
+                    reason="scheduler-overloaded",
+                )
+            self._release_stream_work_lease(session, stream_id)
+            await close_tcp_writer(upstream_writer)
+            if self.metrics is not None:
+                self.metrics.scheduler_task_rejected()
+            self.access_logger.log_http(
+                session.addr, "CONNECT", authority, 503, "HTTP/3"
+            )
+            return self._build_http3_response_datagrams_locked(
+                session,
+                stream_id,
+                503,
+                [(b"content-type", b"text/plain")],
+                b"scheduler overloaded",
+                end_stream=True,
+            )
         self.access_logger.log_http(session.addr, 'CONNECT', authority, 200, 'HTTP/3')
         return self._build_http3_response_datagrams_locked(session, stream_id, 200, [], b'', end_stream=False)
     async def _drain_connect_request_body_locked(

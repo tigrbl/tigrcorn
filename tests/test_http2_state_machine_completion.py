@@ -2,6 +2,7 @@ import asyncio
 import unittest
 
 from tigrcorn.config.defaults import default_config
+from tigrcorn.constants import H2_PREFACE
 from tigrcorn.errors import ProtocolError
 from tigrcorn.observability.logging import AccessLogger, configure_logging
 from tigrcorn.protocols.http2.codec import (
@@ -29,6 +30,16 @@ from tigrcorn.protocols.http2.state import H2StreamLifecycle, H2StreamState
 class _DummyReader:
     async def readexactly(self, n: int) -> bytes:
         raise EOFError
+
+
+class _BlockingReader:
+    async def readexactly(self, n: int) -> bytes:
+        await asyncio.Event().wait()
+
+
+class _PrefaceReader:
+    async def readexactly(self, n: int) -> bytes:
+        return H2_PREFACE
 
 
 class _CapturingWriter:
@@ -92,6 +103,30 @@ class HTTP2StateMachineCompletionTests(unittest.TestCase):
         frame = HTTP2Frame(frame_type=FRAME_HEADERS, flags=FLAG_END_HEADERS, stream_id=1, payload=b"")
         with self.assertRaises(ProtocolError):
             asyncio.run(handler._handle_frame(frame))
+
+    def test_client_preface_uses_configured_read_timeout(self):
+        handler = self._handler()
+        handler.reader = _BlockingReader()
+        handler.config.http.read_timeout = 0.01
+
+        with self.assertRaises(asyncio.TimeoutError):
+            asyncio.run(handler._ensure_preface())
+
+    def test_complete_client_preface_remains_valid(self):
+        handler = self._handler()
+        handler.reader = _PrefaceReader()
+
+        asyncio.run(handler._ensure_preface())
+
+        self.assertTrue(handler.state.preface_seen)
+
+    def test_prebuffered_client_preface_remains_valid(self):
+        handler = self._handler()
+        handler.prebuffer = H2_PREFACE
+
+        asyncio.run(handler._ensure_preface())
+
+        self.assertTrue(handler.state.preface_seen)
 
     def test_max_concurrent_streams_are_enforced(self):
         handler = self._handler()

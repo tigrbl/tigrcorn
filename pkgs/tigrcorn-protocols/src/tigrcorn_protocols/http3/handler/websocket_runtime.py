@@ -197,6 +197,7 @@ class HTTP3WebSocketRuntimeMixin:
                 scope_extensions=identity,
                 metrics=self.metrics,
                 on_close=lambda session=session, stream_id=stream_id: self._on_websocket_stream_closed(session, stream_id),
+                spawn_task=self._spawn_protocol_task,
             )
         except ProtocolError:
             self._release_stream_work_lease(session, stream_id)
@@ -218,7 +219,26 @@ class HTTP3WebSocketRuntimeMixin:
                 stream_ids=(str(stream_id),),
                 metadata={'path': request.path, 'protocol': 'http3', **identity},
             )
-        await websocket.start()
+        if not await websocket.start():
+            session.websocket_sessions.pop(stream_id, None)
+            if self.connection_inventory is not None:
+                self.connection_inventory.close_session(
+                    session_id, reason="scheduler-overloaded"
+                )
+            self._release_stream_work_lease(session, stream_id)
+            if self.metrics is not None:
+                self.metrics.scheduler_task_rejected()
+            self.access_logger.log_http(
+                session.addr, "CONNECT", request.path, 503, "HTTP/3"
+            )
+            return self._build_http3_response_datagrams_locked(
+                session,
+                stream_id,
+                503,
+                [(b"content-type", b"text/plain")],
+                b"scheduler overloaded",
+                end_stream=True,
+            )
         return []
     async def _drain_websocket_request_body_locked(
         self,

@@ -47,6 +47,7 @@ class HTTP2WebSocketSupportMixin:
             ),
             metrics=self.metrics,
             on_close=lambda stream_id=stream_id: self._on_websocket_stream_closed(stream_id),
+            spawn_task=self._spawn_protocol_task,
         )
         state.websocket_session = session
         self._open_inventory_session(
@@ -56,8 +57,26 @@ class HTTP2WebSocketSupportMixin:
         )
         self.state.last_stream_id = max(self.state.last_stream_id, stream_id)
         try:
-            await session.start()
+            started = await session.start()
         except Exception:
             self._close_inventory_session(stream_id, reason="websocket-start-failed")
             raise
+        if not started:
+            state.websocket_session = None
+            self._close_inventory_session(stream_id, reason="scheduler-overloaded")
+            if self.metrics is not None:
+                self.metrics.scheduler_task_rejected()
+            await self._send_response(
+                stream_id,
+                503,
+                [(b"content-type", b"text/plain")],
+                b"scheduler overloaded",
+            )
+            self.access_logger.log_http(
+                self.client, "CONNECT", request.path, 503, "HTTP/2"
+            )
+            self._release_stream_work_lease(stream_id)
+            self._cancel_stream(stream_id)
+            self.streams.close(stream_id)
+            self._maybe_finish_after_goaway()
 

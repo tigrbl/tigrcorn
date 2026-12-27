@@ -89,6 +89,7 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
         pseudo_seen: set[bytes] = set()
         regular_seen = False
         header_map: dict[bytes, bytes] = {}
+        host_values: list[bytes] = []
         for name, value in headers:
             if any(65 <= byte <= 90 for byte in name):
                 raise ProtocolError('uppercase header field name forbidden')
@@ -106,11 +107,20 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
                     raise ProtocolError('connection-specific header forbidden')
                 if name == b'te' and value.lower() != b'trailers':
                     raise ProtocolError('invalid TE header')
+                if name == b'host':
+                    host_values.append(value)
             header_map[name] = value
         if b':method' not in pseudo_seen:
             raise ProtocolError('missing :method pseudo-header')
         method = header_map.get(b':method', b'GET')
         protocol = header_map.get(b':protocol')
+        authority = header_map.get(b':authority')
+        if host_values:
+            normalized_hosts = {value.lower() for value in host_values}
+            if len(normalized_hosts) != 1:
+                raise ProtocolError('conflicting host header values')
+            if authority is not None and next(iter(normalized_hosts)) != authority.lower():
+                raise ProtocolError('host header must match :authority')
         if protocol is not None:
             if method != b'CONNECT':
                 raise ProtocolError('extended CONNECT requires CONNECT method')
@@ -319,7 +329,8 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
                 if self.metrics is not None:
                     self.metrics.http3_request_served()
                 self.access_logger.log_http(client, request.method, request.path, status, 'HTTP/3')
-                self.sessions[session.addr] = session
+                if not session.closed:
+                    self._register_session_addr(session, session.addr)
                 return []
             headers = apply_response_header_policy(
                 strip_connection_specific_headers(headers),
@@ -346,7 +357,8 @@ class HTTP3RequestsMixin(LiveHTTPMixin):
                 trailer_block = session.h3.encode_headers(stream_id, list(trailers))
                 frame_payload.extend(encode_frame(FRAME_HEADERS, trailer_block))
             self.access_logger.log_http(client, request.method, request.path, status, 'HTTP/3')
-            self.sessions[session.addr] = session
+            if not session.closed:
+                self._register_session_addr(session, session.addr)
             if self.metrics is not None:
                 self.metrics.http3_request_served()
             return [*self._flush_qpack_streams(session), *session.quic.send_stream_data_packets(stream_id, body, prefix=bytes(frame_payload), fin=True)]

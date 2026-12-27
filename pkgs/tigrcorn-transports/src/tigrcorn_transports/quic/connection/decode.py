@@ -17,10 +17,14 @@ class QuicConnectionDecodeMixin:
     def take_pending_datagrams(self) -> list[bytes]:
         return self.take_handshake_datagrams() + self.drain_scheduled_datagrams()
 
-    def can_send_amplification_limited(self, size: int) -> bool:
-        if self.address_validated or self.is_client:
+    def can_send_amplification_limited(self, size: int, *, path_key: Any | None = None) -> bool:
+        selected = self._active_path_key if path_key is None else path_key
+        path = self._path_state(selected)
+        if path.validated or self.is_client or (
+            selected == self._active_path_key and self.address_validated
+        ):
             return True
-        return self.bytes_sent + size <= (self.bytes_received * 3)
+        return path.bytes_sent + size <= (path.bytes_received * 3)
 
     def can_send_packet(self, size: int) -> bool:
         if not self.can_send_amplification_limited(size):
@@ -34,7 +38,7 @@ class QuicConnectionDecodeMixin:
         if len(self.issued_connection_ids) >= self._peer_active_connection_id_limit:
             raise ProtocolError('peer active_connection_id_limit would be exceeded')
         cid = generate_connection_id()
-        token = derive_secret(cid + self.secret, b'stateless-reset', length=16)
+        token = self._stateless_reset_token(cid)
         self.issued_connection_ids[sequence] = (cid, token)
         return sequence, cid, token, self._encode_short([
             QuicNewConnectionIdFrame(sequence=sequence, retire_prior_to=0, connection_id=cid, stateless_reset_token=token),
@@ -318,17 +322,59 @@ class QuicConnectionDecodeMixin:
             return None
         if self._path_addr is None:
             self._path_addr = addr
-            self._activate_path(self._path_key_for_addr(addr))
+            state = self._activate_path(self._path_key_for_addr(addr))
+            if self.address_validated:
+                state.validated = True
+            self.address_validated = bool(state.validated or self.is_client)
             return None
         if self._path_addr == addr:
-            self._activate_path(self._path_key_for_addr(addr))
+            state = self._activate_path(self._path_key_for_addr(addr))
+            if self.address_validated:
+                state.validated = True
             return None
         if self.local_transport_parameters and self.local_transport_parameters.disable_active_migration and self.address_validated:
             raise ProtocolError('peer changed address despite disable_active_migration')
+        path_key = self._path_key_for_addr(addr)
+        candidate = self._path_state(path_key)
+        if candidate.validated:
+            previous = self._path_addr
+            self._path_addr = addr
+            self._activate_path(path_key)
+            self.address_validated = True
+            return QuicEvent(kind='path_migrated', detail={'from': previous, 'to': addr})
+        if path_key not in self._path_challenge_paths.values():
+            challenge = secrets.token_bytes(8)
+            while challenge in self.path_challenges:
+                challenge = secrets.token_bytes(8)
+            self.path_challenges.add(challenge)
+            self._path_challenge_paths[challenge] = path_key
+            self._queue_scheduled_spec(
+                packet_space=PACKET_SPACE_APPLICATION,
+                frames=[QuicPathChallengeFrame(data=challenge)],
+                path_key=path_key,
+            )
+        return QuicEvent(kind='path_candidate', detail={'from': self._path_addr, 'to': addr})
+
+    def _validate_path_response(
+        self,
+        data: bytes,
+        *,
+        addr: tuple[str, int] | None,
+    ) -> QuicEvent | None:
+        path_key = self._path_key_for_addr(addr)
+        if self._path_challenge_paths.get(data) != path_key:
+            return None
+        self.path_challenges.discard(data)
+        self._path_challenge_paths.pop(data, None)
         previous = self._path_addr
+        state = self._path_state(path_key)
+        state.validated = True
         self._path_addr = addr
-        self._activate_path(self._path_key_for_addr(addr))
-        return QuicEvent(kind='path_migrated', detail={'from': previous, 'to': addr})
+        self._activate_path(path_key)
+        self.address_validated = True
+        if previous != addr:
+            return QuicEvent(kind='path_migrated', detail={'from': previous, 'to': addr})
+        return QuicEvent(kind='path_validated', detail={'addr': addr})
 
     def _short_header_destination_connection_id_lengths(self) -> tuple[int, ...]:
         lengths: list[int] = []

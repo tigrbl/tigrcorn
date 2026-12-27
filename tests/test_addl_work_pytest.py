@@ -219,8 +219,40 @@ async def test_http3_session_survives_address_rebinding_via_connection_id():
                 core.receive_stream_data(event.stream_id, event.data, fin=event.fin)
     endpoint.sent.clear()
     request_payload = core.get_request(0).encode_request([(b':method', b'POST'), (b':path', b'/rebind'), (b':scheme', b'https')], b'hi')
-    await handler.handle_packet(UDPPacket(data=client.send_stream_data(0, request_payload, fin=True), addr=('127.0.0.1', 50001)), endpoint)
+    original_addr = ('127.0.0.1', 50000)
+    candidate_addr = ('127.0.0.1', 50001)
+    tampered = bytearray(client.send_stream_data(4, b'tampered', fin=True))
+    tampered[-1] ^= 0x01
+    await handler.handle_packet(
+        UDPPacket(data=bytes(tampered), addr=candidate_addr), endpoint
+    )
+    session = next(iter(handler.sessions.values()))
+    assert session.addr == original_addr
+
+    await handler.handle_packet(
+        UDPPacket(
+            data=client.send_stream_data(0, request_payload, fin=True),
+            addr=candidate_addr,
+        ),
+        endpoint,
+    )
     assert len(handler.sessions_by_local_cid) == 1
     assert len(handler.sessions) == 1
     session = next(iter(handler.sessions.values()))
-    assert session.addr == ('127.0.0.1', 50001)
+    assert session.addr == original_addr
+
+    challenge_seen = False
+    for raw, addr in list(endpoint.sent):
+        events = client.receive_datagram(raw)
+        if addr == candidate_addr:
+            challenge_seen = challenge_seen or any(
+                event.kind == 'path_challenge' for event in events
+            )
+    assert challenge_seen
+    responses = client.take_pending_datagrams()
+    assert responses
+    for response in responses:
+        await handler.handle_packet(
+            UDPPacket(data=response, addr=candidate_addr), endpoint
+        )
+    assert session.addr == candidate_addr

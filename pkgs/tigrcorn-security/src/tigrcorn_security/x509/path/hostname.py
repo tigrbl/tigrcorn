@@ -6,7 +6,42 @@ from .constraints import *
 from .time import *
 
 def _normalized_dns_name(value: str) -> str:
-    return value.rstrip('.').encode('idna').decode('ascii').lower()
+    return value.encode('idna').decode('ascii').rstrip('.').lower()
+
+
+def _require_server_name(server_name: str) -> None:
+    if not isinstance(server_name, str) or not server_name:
+        raise ProtocolError('server certificate verification requires a non-empty server name or IP address')
+
+
+def _validated_dns_name(server_name: str) -> str:
+    try:
+        normalized = _normalized_dns_name(server_name)
+    except UnicodeError as exc:
+        raise ProtocolError('server certificate verification requires a valid DNS name or IP address') from exc
+    labels = normalized.split('.')
+    if (
+        not normalized
+        or len(normalized) > 253
+        or any(
+            not label
+            or len(label) > 63
+            or label.startswith('-')
+            or label.endswith('-')
+            or any(not character.isascii() or not (character.isalnum() or character == '-') for character in label)
+            for label in labels
+        )
+    ):
+        raise ProtocolError('server certificate verification requires a valid DNS name or IP address')
+    return normalized
+
+
+def _validate_server_name(server_name: str) -> None:
+    _require_server_name(server_name)
+    try:
+        ip_address(server_name)
+    except ValueError:
+        _validated_dns_name(server_name)
 
 
 def _certificate_time_bounds(certificate: x509.Certificate) -> tuple[datetime, datetime]:
@@ -35,31 +70,20 @@ def _dnsname_match(pattern: str, hostname: str) -> bool:
 
 
 def _server_subject(server_name: str):
-    if not _HAS_X509_VERIFICATION:
-        return server_name
+    _validate_server_name(server_name)
     try:
-        return verification.IPAddress(ip_address(server_name))
+        subject_ip = ip_address(server_name)
     except ValueError:
-        return verification.DNSName(_normalized_dns_name(server_name))
-
-
-def _first_subject_alt_name(certificate: x509.Certificate):
-    try:
-        san = certificate.extensions.get_extension_for_oid(ExtensionOID.SUBJECT_ALTERNATIVE_NAME).value
-    except x509.ExtensionNotFound as exc:
-        raise ProtocolError('peer certificate does not contain a subjectAltName extension') from exc
-    dns_names = san.get_values_for_type(x509.DNSName)
-    if dns_names:
-        return _normalized_dns_name(dns_names[0]) if not _HAS_X509_VERIFICATION else verification.DNSName(_normalized_dns_name(dns_names[0]))
-    ip_names = san.get_values_for_type(x509.IPAddress)
-    if ip_names:
-        return ip_names[0] if not _HAS_X509_VERIFICATION else verification.IPAddress(ip_names[0])
-    raise ProtocolError('peer certificate subjectAltName extension does not contain a DNS or IP subject')
+        subject_ip = None
+    if not _HAS_X509_VERIFICATION:
+        return subject_ip if subject_ip is not None else _validated_dns_name(server_name)
+    if subject_ip is not None:
+        return verification.IPAddress(subject_ip)
+    return verification.DNSName(_validated_dns_name(server_name))
 
 
 def verify_certificate_hostname(certificate: x509.Certificate, server_name: str) -> None:
-    if not server_name:
-        return
+    _validate_server_name(server_name)
     try:
         san = certificate.extensions.get_extension_for_oid(ExtensionOID.SUBJECT_ALTERNATIVE_NAME).value
     except x509.ExtensionNotFound as exc:

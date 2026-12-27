@@ -90,9 +90,8 @@ class HTTP3PacketEventsMixin:
                             )
                         )
                         session.session_ticket_issued = True
-            elif event.kind == "path_response":
+            elif event.kind in {"path_validated", "path_migrated"}:
                 session.address_validated = True
-                session.quic.address_validated = True
                 outbound.extend(self._ensure_server_control_stream_locked(session))
             elif event.kind == "stream" and event.stream_id is not None:
                 if await self._process_stream_event(session, event, endpoint, outbound):

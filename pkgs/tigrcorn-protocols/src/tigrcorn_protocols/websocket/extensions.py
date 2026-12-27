@@ -20,6 +20,10 @@ _VALID_PMD_PARAMETERS = {
 }
 
 
+class WebSocketMessageTooBig(ProtocolError):
+    pass
+
+
 def _split_quoted(value: bytes, delimiter: int) -> list[bytes]:
     parts: list[bytes] = []
     buf = bytearray()
@@ -140,13 +144,21 @@ class PerMessageDeflateRuntime:
             self._compressor = None
         return compressed[:-4]
 
-    def decompress_message(self, payload: bytes) -> bytes:
+    def decompress_message(self, payload: bytes, *, max_output_size: int) -> bytes:
+        if max_output_size < 0:
+            raise ValueError('max_output_size must be non-negative')
         if self._decompressor is None or self.agreement.client_no_context_takeover:
             self._decompressor = self._new_decompressor()
         try:
-            data = self._decompressor.decompress(payload + b'\x00\x00\xff\xff')
+            data = self._decompressor.decompress(
+                payload + b'\x00\x00\xff\xff',
+                max_length=max_output_size + 1,
+            )
         except zlib.error as exc:
             raise ProtocolError('invalid permessage-deflate payload') from exc
+        if len(data) > max_output_size:
+            self._decompressor = None
+            raise WebSocketMessageTooBig('message too big')
         if self._decompressor.unconsumed_tail or self._decompressor.unused_data:
             raise ProtocolError('invalid permessage-deflate payload')
         if self.agreement.client_no_context_takeover:

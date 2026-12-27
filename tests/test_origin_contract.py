@@ -108,6 +108,66 @@ class Phase5OriginContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(headers[b'content-length'], b'10')
         self.assertEqual(sent[1]['body'], b'')
 
+    async def test_directory_index_symlink_escape_is_denied(self):
+        if not hasattr(os, 'symlink'):
+            self.skipTest('symlinks unavailable')
+        sent: list[dict] = []
+
+        async def send(message: dict) -> None:
+            sent.append(message)
+
+        with _workspace_tempdir() as root:
+            outside = root.parent / f'{root.name}-index-outside.txt'
+            outside.write_text('secret', encoding='utf-8')
+            try:
+                (root / 'docs').mkdir()
+                try:
+                    os.symlink(outside, root / 'docs' / 'index.html')
+                except (OSError, NotImplementedError):
+                    self.skipTest('symlink creation unavailable')
+                app = StaticFilesApp(root)
+                await app({'type': 'http', 'method': 'GET', 'path': '/docs/', 'headers': []}, _receive, send)
+                self.assertEqual(sent[0]['status'], 404)
+                self.assertEqual(sent[1]['body'], b'not found')
+            finally:
+                outside.unlink(missing_ok=True)
+
+    async def test_directory_index_sidecar_symlink_escape_is_denied(self):
+        if not hasattr(os, 'symlink'):
+            self.skipTest('symlinks unavailable')
+        sent: list[dict] = []
+
+        async def send(message: dict) -> None:
+            sent.append(message)
+
+        with _workspace_tempdir() as root:
+            outside = root.parent / f'{root.name}-sidecar-outside.gz'
+            outside.write_bytes(b'secret')
+            try:
+                (root / 'docs').mkdir()
+                payload = b'index-body' * (32 * 1024)
+                (root / 'docs' / 'index.html').write_bytes(payload)
+                try:
+                    os.symlink(outside, root / 'docs' / 'index.html.gz')
+                except (OSError, NotImplementedError):
+                    self.skipTest('symlink creation unavailable')
+                app = StaticFilesApp(root)
+                await app(
+                    {
+                        'type': 'http',
+                        'method': 'GET',
+                        'path': '/docs/',
+                        'headers': [(b'accept-encoding', b'gzip')],
+                    },
+                    _receive,
+                    send,
+                )
+                self.assertEqual(sent[0]['status'], 200)
+                self.assertNotIn(b'content-encoding', dict(sent[0]['headers']))
+                self.assertEqual(sent[1]['body'], payload)
+            finally:
+                outside.unlink(missing_ok=True)
+
     async def test_pathsend_snapshots_length_when_dispatched(self):
         with _workspace_tempdir() as root:
             payload_path = root / 'payload.bin'

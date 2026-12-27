@@ -13,6 +13,9 @@ from tigrcorn_core.utils.headers import append_if_missing, get_header, replace_h
 
 HeaderList = list[tuple[bytes, bytes]]
 
+_MAX_RANGE_PARTS = 16
+_MAX_RANGE_OVERLAP_AMPLIFICATION = 2
+
 
 @dataclass(frozen=True, slots=True)
 class ByteRange:
@@ -46,6 +49,9 @@ def parse_range_header(value: bytes | str | None, *, resource_length: int) -> li
     raw = value.decode('latin1') if isinstance(value, bytes) else value
     unit, sep, spec = raw.partition('=')
     if sep != '=' or unit.strip().lower() != 'bytes':
+        return None
+    # Bound parser work before split() allocates or any satisfiable ranges are retained.
+    if spec.count(',') + 1 > _MAX_RANGE_PARTS:
         return None
     ranges: list[ByteRange] = []
     for part in spec.split(','):
@@ -91,6 +97,40 @@ def parse_range_header(value: bytes | str | None, *, resource_length: int) -> li
     if not ranges:
         return []
     return ranges
+
+
+def _ranges_for_response(value: bytes | str, *, resource_length: int) -> list[ByteRange] | None:
+    ranges = parse_range_header(value, resource_length=resource_length)
+    if not ranges:
+        return ranges
+
+    requested_bytes = sum(item.end - item.start + 1 for item in ranges)
+    coalesced: list[ByteRange] = []
+    for item in ranges:
+        overlapping = [
+            index
+            for index, current in enumerate(coalesced)
+            if item.start <= current.end and current.start <= item.end
+        ]
+        if not overlapping:
+            coalesced.append(item)
+            continue
+        first = overlapping[0]
+        coalesced[first] = ByteRange(
+            min(item.start, *(coalesced[index].start for index in overlapping)),
+            max(item.end, *(coalesced[index].end for index in overlapping)),
+        )
+        for index in reversed(overlapping[1:]):
+            del coalesced[index]
+
+    selected_bytes = sum(item.end - item.start + 1 for item in coalesced)
+    # RFC range handling permits ignoring unsafe sets and returning one full representation.
+    if (
+        selected_bytes > resource_length
+        or requested_bytes > selected_bytes * _MAX_RANGE_OVERLAP_AMPLIFICATION
+    ):
+        return None
+    return coalesced
 
 
 def _if_range_allows_range(request_headers: list[tuple[bytes, bytes]] | tuple[tuple[bytes, bytes], ...], response_headers: HeaderList) -> bool:
@@ -173,7 +213,7 @@ def plan_file_byte_ranges(
     if not _if_range_allows_range(request_headers, headers):
         return FileRangePlan(status=status, headers=headers, body_length=resource_length)
 
-    resolved = parse_range_header(range_header, resource_length=resource_length)
+    resolved = _ranges_for_response(range_header, resource_length=resource_length)
     if resolved is None:
         return FileRangePlan(status=status, headers=headers, body_length=resource_length)
     if resolved == []:
@@ -252,7 +292,7 @@ def apply_byte_ranges(
     if not _if_range_allows_range(request_headers, headers):
         return RangeEvaluation(status=status, headers=headers, body=body)
 
-    resolved = parse_range_header(range_header, resource_length=len(body))
+    resolved = _ranges_for_response(range_header, resource_length=len(body))
     if resolved is None:
         return RangeEvaluation(status=status, headers=headers, body=body)
     if resolved == []:

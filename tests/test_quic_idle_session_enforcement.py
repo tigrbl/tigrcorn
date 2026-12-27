@@ -16,6 +16,9 @@ def test_http3_session_timer_enforces_local_quic_idle_timeout() -> None:
             addr=("127.0.0.1", 4433),
             last_activity_at=time.monotonic() - 11,
             timer_handle=None,
+            closed=False,
+            registered_addrs={("127.0.0.1", 4433)},
+            registered_local_cids=set(),
             lock=asyncio.Lock(),
         )
         handler.sessions = {session.addr: session}

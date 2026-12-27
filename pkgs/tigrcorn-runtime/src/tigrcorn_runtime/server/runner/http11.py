@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from tigrcorn_asgi.scopes.identity import bind_connection, stream_request_id, transport_identity
+from tigrcorn_core.utils.proxy import ProxyView
 
 from .imports import *
 
@@ -132,6 +133,12 @@ class _TigrCornServerHTTP11Mixin:
                             writer, 426, b"websocket not enabled", keep_alive=False
                         )
                         break
+                    websocket_proxy_view = ProxyView(
+                        client=request_client,
+                        server=request_server,
+                        scheme=request_ws_scheme,
+                        root_path=proxy_view.root_path,
+                    )
                     work_lease = self.scheduler.acquire_work()
                     if work_lease is None:
                         self.state.metrics.scheduler_task_rejected()
@@ -154,6 +161,7 @@ class _TigrCornServerHTTP11Mixin:
                         client=request_client,
                         server=request_server,
                         scheme=request_ws_scheme,
+                        proxy_view=websocket_proxy_view,
                         scope_extensions={
                             **(scope_extensions or {}),
                             **identity,
@@ -212,6 +220,7 @@ class _TigrCornServerHTTP11Mixin:
                         client=request_client,
                         server=request_server,
                         scheme=request_scheme,
+                        proxy_view=proxy_view,
                         scope_extensions=scope_extensions,
                         connection_id=connection_id,
                         session_id=session_id,
@@ -264,7 +273,9 @@ class _TigrCornServerHTTP11Mixin:
             expect_continue=request.expect_continue,
             on_expect_continue=lambda: self._write_continue(writer),
             max_chunk_size=self.config.http.http1_buffer_size,
+            max_header_size=self.config.max_header_size,
             trailer_policy=self.config.http.trailer_policy,
+            read_timeout=self.config.http.read_timeout,
         )
 
     def _http11_scope_extensions(

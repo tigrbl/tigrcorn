@@ -1,4 +1,6 @@
 
+from types import SimpleNamespace
+
 from tigrcorn.config.defaults import default_config
 from tigrcorn.config.model import ListenerConfig
 from tigrcorn.errors import ProtocolError
@@ -10,6 +12,59 @@ from tigrcorn.utils.bytes import decode_quic_varint, encode_quic_varint
 
 
 import pytest
+
+
+def _handler():
+    async def app(scope, receive, send):
+        return None
+
+    return HTTP3DatagramHandler(
+        app=app,
+        config=default_config(),
+        listener=ListenerConfig(kind='udp', host='127.0.0.1', port=1, protocols=['http3']),
+        access_logger=AccessLogger(configure_logging('warning'), enabled=False),
+    )
+
+
+@pytest.mark.parametrize(
+    'headers',
+    [
+        [
+            (b':method', b'GET'),
+            (b':path', b'/'),
+            (b':scheme', b'https'),
+            (b':authority', b'allowed.example'),
+            (b'host', b'forbidden.example'),
+        ],
+        [
+            (b':method', b'GET'),
+            (b':path', b'/'),
+            (b':scheme', b'https'),
+            (b':authority', b'allowed.example'),
+            (b'host', b'allowed.example'),
+            (b'host', b'forbidden.example'),
+        ],
+    ],
+)
+def test_validate_request_headers_rejects_conflicting_authorities(headers):
+    with pytest.raises(ProtocolError, match='host'):
+        _handler()._validate_request_headers(headers)
+
+
+def test_validate_request_headers_accepts_case_insensitive_authority_match():
+    headers = [
+        (b':method', b'GET'),
+        (b':path', b'/'),
+        (b':scheme', b'https'),
+        (b':authority', b'allowed.example'),
+        (b'host', b'ALLOWED.EXAMPLE'),
+    ]
+
+    handler = _handler()
+    header_map = handler._validate_request_headers(headers)
+    request = handler._build_request(SimpleNamespace(headers=headers, body=b''), header_map)
+
+    assert request.headers == [(b'host', b'ALLOWED.EXAMPLE')]
 
 def test_control_stream_prefix_and_settings():
     core = HTTP3ConnectionCore()

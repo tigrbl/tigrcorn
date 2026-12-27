@@ -25,16 +25,32 @@ class _HTTP2ConnectTunnel:
         self.server_output_closed = False
         self.closed = False
 
-    async def start(self) -> None:
+    async def start(self) -> bool:
+        relay_ready = asyncio.Event()
+
+        async def relay() -> None:
+            await relay_ready.wait()
+            await self._relay_upstream_to_client()
+
+        try:
+            self.relay_task = self.handler._spawn_protocol_task(
+                relay(),
+                owner=f"http2-connect:{self.stream_id}",
+                name=f"tigrcorn-h2-connect-{self.stream_id}",
+            )
+        except RuntimeError:
+            return False
         try:
             await self.handler._send_stream_headers(self.stream_id, 200, [], end_stream=False)
         except Exception:
+            self.relay_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self.relay_task
+            self.relay_task = None
             await close_tcp_writer(self.upstream_writer)
             raise
-        self.relay_task = asyncio.create_task(
-            self._relay_upstream_to_client(),
-            name=f'tigrcorn-h2-connect-{self.stream_id}',
-        )
+        relay_ready.set()
+        return True
 
     async def feed_client_data(self, data: bytes, *, end_stream: bool) -> None:
         if self.closed:
@@ -143,11 +159,20 @@ class HTTP2ConnectMixin:
             self.streams.close(stream_id)
             self._maybe_finish_after_goaway()
             return
+        allowlist = self.config.http.connect_allow if self.config.http.connect_policy == 'allowlist' else None
         try:
             upstream_reader, upstream_writer = await asyncio.wait_for(
-                asyncio.open_connection(host, port),
+                open_connect_connection(host, port, allowlist=allowlist),
                 timeout=getattr(self.config, "read_timeout", 5.0),
             )
+        except ConnectNotAllowedError:
+            await self._send_response(stream_id, 403, [(b"content-type", b"text/plain")], b"connect denied")
+            self.access_logger.log_http(self.client, "CONNECT", request.target, 403, "HTTP/2")
+            self._release_stream_work_lease(stream_id)
+            self._cancel_stream(stream_id)
+            self.streams.close(stream_id)
+            self._maybe_finish_after_goaway()
+            return
         except Exception:
             await self._send_response(stream_id, 502, [(b"content-type", b"text/plain")], b"bad gateway")
             self.access_logger.log_http(self.client, "CONNECT", request.target, 502, "HTTP/2")
@@ -172,12 +197,32 @@ class HTTP2ConnectMixin:
         )
         self.state.last_stream_id = max(self.state.last_stream_id, stream_id)
         try:
-            await tunnel.start()
+            started = await tunnel.start()
         except Exception:
             state.connect_tunnel = None
             self._close_inventory_session(stream_id, reason="connect-start-failed")
             await close_tcp_writer(upstream_writer)
             raise
+        if not started:
+            state.connect_tunnel = None
+            self._close_inventory_session(stream_id, reason="scheduler-overloaded")
+            await close_tcp_writer(upstream_writer)
+            if self.metrics is not None:
+                self.metrics.scheduler_task_rejected()
+            await self._send_response(
+                stream_id,
+                503,
+                [(b"content-type", b"text/plain")],
+                b"scheduler overloaded",
+            )
+            self.access_logger.log_http(
+                self.client, "CONNECT", request.target, 503, "HTTP/2"
+            )
+            self._release_stream_work_lease(stream_id)
+            self._cancel_stream(stream_id)
+            self.streams.close(stream_id)
+            self._maybe_finish_after_goaway()
+            return
         if state.end_stream_received:
             await tunnel.feed_client_data(b'', end_stream=True)
         self.access_logger.log_http(self.client, "CONNECT", request.target, 200, "HTTP/2")

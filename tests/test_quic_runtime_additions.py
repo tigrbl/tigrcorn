@@ -4,10 +4,14 @@ import unittest
 from tigrcorn.config.defaults import default_config
 from tigrcorn.config.model import ListenerConfig
 from tigrcorn.observability.logging import AccessLogger, configure_logging
-from tigrcorn.protocols.http3.handler import HTTP3DatagramHandler
+from tigrcorn.protocols.http3.handler import HTTP3DatagramHandler, HTTP3Session
 from tigrcorn.protocols.http3.streams import HTTP3ConnectionCore
 from tigrcorn.transports.quic import QuicConnection
-from tigrcorn.transports.quic.packets import QuicRetryPacket, decode_packet
+from tigrcorn.transports.quic.packets import (
+    QuicRetryPacket,
+    QuicShortHeaderPacket,
+    decode_packet,
+)
 from tigrcorn.transports.quic.handshake import QuicTlsHandshakeDriver, generate_self_signed_certificate
 from tigrcorn.transports.udp.packet import UDPPacket
 
@@ -49,8 +53,99 @@ class QuicRuntimeAdditionsTests(unittest.TestCase):
         self.assertTrue(client.address_validated)
         self.assertTrue(server.address_validated)
 
+    def test_short_header_routing_preserves_variable_length_cids(self):
+        async def app(scope, receive, send):
+            return None
+
+        handler = HTTP3DatagramHandler(
+            app=app,
+            config=default_config(),
+            listener=ListenerConfig(
+                kind='udp', host='127.0.0.1', port=1, protocols=['http3'],
+                quic_secret=b'shared',
+            ),
+            access_logger=AccessLogger(configure_logging('warning'), enabled=False),
+        )
+        cid = b'four'
+        session = HTTP3Session(
+            addr=('127.0.0.1', 50000),
+            quic=QuicConnection(
+                is_client=False, secret=b'shared', local_cid=cid
+            ),
+        )
+        handler._register_session_cid(cid, session)
+        raw = QuicShortHeaderPacket(
+            destination_connection_id=cid,
+            packet_number=b'\x01',
+            payload=b'payload',
+        ).encode()
+
+        parsed, routed_session = handler._route_short_header(raw)
+
+        self.assertIs(routed_session, session)
+        self.assertIsInstance(parsed, QuicShortHeaderPacket)
+        self.assertEqual(parsed.destination_connection_id, cid)
+
 
 class QuicAmplificationRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unknown_short_header_does_not_scan_registered_cids(self):
+        async def app(scope, receive, send):
+            return None
+
+        class NoIterationDict(dict):
+            def __iter__(self):
+                raise AssertionError('CID registry must not be iterated')
+
+            def items(self):
+                raise AssertionError('CID registry must not be scanned')
+
+            def values(self):
+                raise AssertionError('CID registry must not be scanned')
+
+        class Endpoint:
+            def __init__(self):
+                self.sent = []
+                self.local_addr = ('127.0.0.1', 4433)
+
+            def send(self, data, addr):
+                self.sent.append((data, addr))
+
+        handler = HTTP3DatagramHandler(
+            app=app,
+            config=default_config(),
+            listener=ListenerConfig(
+                kind='udp', host='127.0.0.1', port=1, protocols=['http3'],
+                quic_secret=b'shared',
+            ),
+            access_logger=AccessLogger(configure_logging('warning'), enabled=False),
+        )
+        session = HTTP3Session(
+            addr=('127.0.0.1', 50000),
+            quic=QuicConnection(
+                is_client=False, secret=b'shared', local_cid=b'knowncid'
+            ),
+        )
+        for value in range(512):
+            handler._register_session_cid(value.to_bytes(8, 'big'), session)
+        handler.sessions_by_local_cid = NoIterationDict(
+            handler.sessions_by_local_cid
+        )
+        handler.sessions_by_local_cid_length[8] = NoIterationDict(
+            handler.sessions_by_local_cid_length[8]
+        )
+        raw = QuicShortHeaderPacket(
+            destination_connection_id=b'unknown!',
+            packet_number=b'\x01',
+            payload=b'payload',
+        ).encode()
+        endpoint = Endpoint()
+
+        await handler.handle_packet(
+            UDPPacket(data=raw, addr=('127.0.0.1', 60000)), endpoint
+        )
+
+        self.assertEqual(endpoint.sent, [])
+
     async def test_established_connection_packet_bypasses_busy_registry(self):
         async def app(scope, receive, send):
             return None
@@ -209,6 +304,10 @@ class QuicAmplificationRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.addr, ('127.0.0.1', 50001))
         self.assertTrue(session.quic.address_validated)
         self.assertIs(handler.sessions_by_local_cid[retry_cid], session)
+        self.assertIs(
+            handler.sessions_by_local_cid_length[len(retry_cid)][retry_cid],
+            session,
+        )
 
     async def test_http3_runtime_applies_anti_amplification_limit(self):
         async def app(scope, receive, send):

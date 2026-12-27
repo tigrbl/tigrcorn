@@ -31,7 +31,31 @@ class LiveHTTPMixin:
             receive = HTTP2QueuedRequestReceive(on_body_consumed=consumed)
             session.http_inputs[sid] = receive
             session.responded_streams.add(sid)
-            task = asyncio.create_task(self._run_http_request(session, state, endpoint))
+            try:
+                task = self._spawn_protocol_task(
+                    self._run_http_request(session, state, endpoint),
+                    owner=f"http3-stream:{sid}",
+                    name=f"tigrcorn-h3-stream-{sid}",
+                )
+            except RuntimeError:
+                if self.metrics is not None:
+                    self.metrics.scheduler_task_rejected()
+                session.http_inputs.pop(sid, None)
+                session.quic.flow.release_input(sid)
+                state.body_parts.clear()
+                self._queue_session_outbound_locked(
+                    session,
+                    self._build_http3_response_datagrams_locked(
+                        session,
+                        sid,
+                        503,
+                        [(b"content-type", b"text/plain")],
+                        b"scheduler overloaded",
+                        end_stream=True,
+                    ),
+                    endpoint,
+                )
+                return
             session.http_tasks[sid] = task
 
             def release(done):

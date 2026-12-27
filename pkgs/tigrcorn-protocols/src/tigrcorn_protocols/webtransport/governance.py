@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Mapping
+
+from tigrcorn_config.model.inventory import DEFAULT_CLOSED_HISTORY
 
 
 class WebTransportGovernanceError(ValueError):
@@ -64,6 +67,26 @@ class WebTransportGovernanceManager:
     sessions: dict[str, WebTransportSessionBudget] = field(default_factory=dict)
     peers: set[str] = field(default_factory=set)
     released_sessions: set[str] = field(default_factory=set)
+    max_closed_sessions: int = field(default=DEFAULT_CLOSED_HISTORY, kw_only=True)
+    _closed_sessions: OrderedDict[str, None] = field(
+        default_factory=OrderedDict, init=False, repr=False, compare=False
+    )
+    _active_peer_sessions: dict[str, int] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+
+    def __post_init__(self) -> None:
+        if type(self.max_closed_sessions) is not int or self.max_closed_sessions < 0:
+            raise WebTransportGovernanceError("max_closed_sessions must be a nonnegative integer")
+        self.peers.clear()
+        self.released_sessions.clear()
+        for session_id, session in self.sessions.items():
+            if session.closed:
+                self._closed_sessions[session_id] = None
+                self.released_sessions.add(session_id)
+            else:
+                self._add_active_peer_session(session.peer_id)
+        self._trim_closed_sessions()
 
     def open_session(self, session_id: str, *, peer_id: str, address: str | None = None) -> dict[str, Any]:
         if session_id in self.sessions and not self.sessions[session_id].closed:
@@ -77,7 +100,8 @@ class WebTransportGovernanceManager:
             raise WebTransportGovernanceError("peer budget exceeded")
         session = WebTransportSessionBudget(session_id=session_id, peer_id=peer_id, address=address)
         self.sessions[session_id] = session
-        self.peers = next_peers
+        self._add_active_peer_session(peer_id)
+        self._closed_sessions.pop(session_id, None)
         self.released_sessions.discard(session_id)
         return session.as_dict()
 
@@ -158,13 +182,16 @@ class WebTransportGovernanceManager:
         session = self.sessions.get(session_id)
         if session is None:
             raise WebTransportGovernanceError("unknown WebTransport session")
+        was_closed = session.closed
         session.closed = True
         session.close_reason = reason
         session.streams.clear()
         session.memory_bytes = 0
-        self.released_sessions.add(session_id)
-        if not any(not item.closed and item.peer_id == session.peer_id for item in self.sessions.values()):
-            self.peers.discard(session.peer_id)
+        if not was_closed:
+            self.released_sessions.add(session_id)
+            self._closed_sessions[session_id] = None
+            self._remove_active_peer_session(session.peer_id)
+            self._trim_closed_sessions()
         return session.as_dict()
 
     def snapshot(self) -> dict[str, Any]:
@@ -210,6 +237,24 @@ class WebTransportGovernanceManager:
         if session.closed:
             raise WebTransportGovernanceError("WebTransport session is closed")
         return session
+
+    def _add_active_peer_session(self, peer_id: str) -> None:
+        self._active_peer_sessions[peer_id] = self._active_peer_sessions.get(peer_id, 0) + 1
+        self.peers.add(peer_id)
+
+    def _remove_active_peer_session(self, peer_id: str) -> None:
+        remaining = self._active_peer_sessions[peer_id] - 1
+        if remaining:
+            self._active_peer_sessions[peer_id] = remaining
+        else:
+            del self._active_peer_sessions[peer_id]
+            self.peers.discard(peer_id)
+
+    def _trim_closed_sessions(self) -> None:
+        while len(self._closed_sessions) > self.max_closed_sessions:
+            session_id, _ = self._closed_sessions.popitem(last=False)
+            self.released_sessions.discard(session_id)
+            self.sessions.pop(session_id, None)
 
 
 def default_webtransport_budget_policy() -> WebTransportBudgetPolicy:

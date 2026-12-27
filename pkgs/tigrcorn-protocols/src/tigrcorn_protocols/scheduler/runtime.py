@@ -112,6 +112,25 @@ class ProductionScheduler:
     def release_work(self) -> None:
         self._inflight = max(0, self._inflight - 1)
 
+    def spawn_tracked(
+        self,
+        coro: Awaitable[Any],
+        *,
+        owner: str | None = None,
+        name: str | None = None,
+    ) -> asyncio.Task[Any]:
+        """Spawn quota-controlled work without acquiring a work-admission lease."""
+        if self._closed or self._draining:
+            close = getattr(coro, 'close', None)
+            if callable(close):
+                close()
+            raise RuntimeError('scheduler is closed')
+        task = self.dispatcher.spawn(coro, name=name)
+        self.tasks.add(task)
+        self._owners[task] = owner
+        task.add_done_callback(self._owners.pop)
+        return task
+
     def spawn(self, coro: Awaitable[Any], *, owner: str | None = None) -> asyncio.Task[Any]:
         if self._closed or self._draining:
             close = getattr(coro, 'close', None)
@@ -125,13 +144,10 @@ class ProductionScheduler:
                 close()
             raise RuntimeError('concurrency limit exceeded')
         try:
-            task = self.dispatcher.spawn(coro)
+            task = self.spawn_tracked(coro, owner=owner)
         except Exception:
             lease.release()
             raise
-        self.tasks.add(task)
-        self._owners[task] = owner
-        task.add_done_callback(self._owners.pop)
         task.add_done_callback(lambda _task: lease.release())
         return task
 

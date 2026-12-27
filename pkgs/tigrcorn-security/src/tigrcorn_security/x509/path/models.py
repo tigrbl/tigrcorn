@@ -106,6 +106,8 @@ class CertificateValidationPolicy:
     revocation_mode: RevocationMode = RevocationMode.OFF
     revocation_material: RevocationMaterial = RevocationMaterial()
     revocation_fetch_policy: RevocationFetchPolicy | None = field(default_factory=RevocationFetchPolicy)
+    ocsp_mode: RevocationMode | None = None
+    crl_mode: RevocationMode | None = None
 
 
 @dataclass(frozen=True, slots=True)

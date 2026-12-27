@@ -14,7 +14,7 @@ from tigrcorn_config.model import ServerConfig
 from tigrcorn_core.errors import ProtocolError
 from tigrcorn_protocols.http1.parser import ParsedRequest
 from tigrcorn_protocols.websocket.codec import binary_frame, close_frame, pong_frame, text_frame
-from tigrcorn_protocols.websocket.extensions import PerMessageDeflateRuntime, default_permessage_deflate_agreement, negotiate_permessage_deflate, parse_permessage_deflate_offers
+from tigrcorn_protocols.websocket.extensions import PerMessageDeflateRuntime, WebSocketMessageTooBig, default_permessage_deflate_agreement, negotiate_permessage_deflate, parse_permessage_deflate_offers
 from tigrcorn_protocols.websocket.frames import OP_BINARY, OP_CLOSE, OP_CONT, OP_PING, OP_PONG, OP_TEXT, decode_close_payload, parse_frame_bytes, serialize_frame
 from tigrcorn_core.types import ASGIApp
 from tigrcorn_core.utils.headers import get_header
@@ -35,6 +35,7 @@ class H3WebSocketSession:
         scope_extensions: dict | None = None,
         metrics: Metrics | None = None,
         on_close: Callable[[], None] | None = None,
+        spawn_task: Callable[..., asyncio.Task[None]] | None = None,
     ) -> None:
         self.app = app
         self.config = config
@@ -47,6 +48,9 @@ class H3WebSocketSession:
         self.metrics = metrics
         self.scope_extensions = scope_extensions
         self.on_close = on_close
+        self.spawn_task = spawn_task or (
+            lambda coro, *, owner, name: asyncio.create_task(coro, name=name)
+        )
         self.receive = QueueReceive(max_size=self.config.websocket.max_queue)
         self.task: asyncio.Task[None] | None = None
         self.accepted = False
@@ -75,12 +79,30 @@ class H3WebSocketSession:
         if version != b'13':
             raise ProtocolError('unsupported websocket version')
 
-    async def start(self) -> None:
+    async def start(self) -> bool:
         scope = build_websocket_scope(self.request, client=self.client, server=self.server, scheme=self.scheme, extensions=self.scope_extensions, root_path=self.config.proxy.root_path, proxy=self.config.proxy)
         await self.receive.put(websocket_connect())
-        self.task = asyncio.create_task(self._run_app(scope), name=f'tigrcorn-h3-ws-{self.request.path}')
-        if self.keepalive is not None:
-            self.keepalive_task = asyncio.create_task(self._keepalive_loop(), name=f'tigrcorn-h3-ws-keepalive-{self.request.path}')
+        try:
+            self.task = self.spawn_task(
+                self._run_app(scope),
+                owner=f"http3-websocket:{self.request.path}",
+                name=f"tigrcorn-h3-ws-{self.request.path}",
+            )
+            if self.keepalive is not None:
+                self.keepalive_task = self.spawn_task(
+                    self._keepalive_loop(),
+                    owner=f"http3-websocket-keepalive:{self.request.path}",
+                    name=f"tigrcorn-h3-ws-keepalive-{self.request.path}",
+                )
+        except RuntimeError:
+            if self.task is not None:
+                self.task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await self.task
+                self.task = None
+            self.keepalive_task = None
+            return False
+        return True
 
     def _record_activity(self) -> None:
         if self.keepalive is not None:
@@ -260,12 +282,26 @@ class H3WebSocketSession:
             return None
         return pos + length
 
-    def _inflate_if_needed(self, frame_payload: bytes, rsv1: bool) -> bytes:
+    async def _fail_connection(self, code: int, reason: str) -> None:
+        if not self.closed:
+            await self.send_data(close_frame(code, reason), True)
+        self.closed = True
+        self._notify_closed()
+        await self.receive.put(websocket_disconnect(code, reason))
+
+    async def _inflate_if_needed(self, frame_payload: bytes, rsv1: bool) -> bytes | None:
         if not rsv1:
             return frame_payload
         if self.permessage_deflate_runtime is None:
             raise ProtocolError('RSV1 is not negotiated')
-        return self.permessage_deflate_runtime.decompress_message(frame_payload)
+        try:
+            return self.permessage_deflate_runtime.decompress_message(
+                frame_payload,
+                max_output_size=self.config.websocket_max_message_size,
+            )
+        except WebSocketMessageTooBig:
+            await self._fail_connection(1009, 'message too big')
+            return None
 
     async def feed_data(self, data: bytes, *, end_stream: bool = False) -> None:
         if self.closed:
@@ -310,7 +346,9 @@ class H3WebSocketSession:
                 if self.current_message_size > self.config.websocket_max_message_size:
                     raise ProtocolError('message too big')
                 if frame.fin:
-                    payload = self._inflate_if_needed(frame.payload, frame.rsv1)
+                    payload = await self._inflate_if_needed(frame.payload, frame.rsv1)
+                    if payload is None:
+                        return
                     if frame.opcode == OP_TEXT:
                         await self.receive.put(websocket_receive_text(payload.decode('utf-8')))
                     else:
@@ -333,7 +371,10 @@ class H3WebSocketSession:
                 if frame.fin:
                     message = b''.join(self.fragments)
                     if self.fragmented_compressed:
-                        message = self._inflate_if_needed(message, True)
+                        inflated = await self._inflate_if_needed(message, True)
+                        if inflated is None:
+                            return
+                        message = inflated
                     opcode = self.fragmented_opcode
                     self.fragmented_opcode = None
                     self.fragmented_compressed = False
