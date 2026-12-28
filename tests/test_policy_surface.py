@@ -91,6 +91,108 @@ class Phase3PolicySurfaceTests(unittest.TestCase):
         self.assertEqual(view.server, ('example.com', 8000))
         self.assertEqual(view.root_path, '/svc')
 
+    def test_forwarded_ignores_attacker_values_before_trusted_edge(self):
+        view = resolve_proxy_view(
+            [
+                (b'forwarded', b'for=127.0.0.1;proto=http;host=attacker.example;path=/admin'),
+                (
+                    b'forwarded',
+                    b'for=192.0.2.1;proto=http;host=spoofed.example;path=/spoof, '
+                    b'for=203.0.113.8;proto=https;host=example.com;path=/svc',
+                ),
+            ],
+            client=('127.0.0.1', 5001),
+            server=('127.0.0.1', 8000),
+            scheme='http',
+            root_path='',
+            enabled=True,
+            forwarded_allow_ips=('*',),
+        )
+        self.assertEqual(view.client, ('203.0.113.8', 5001))
+        self.assertEqual(view.scheme, 'https')
+        self.assertEqual(view.server, ('example.com', 8000))
+        self.assertEqual(view.root_path, '/svc')
+
+    def test_forwarded_preserves_explicitly_trusted_multi_hop_chain(self):
+        view = resolve_proxy_view(
+            [
+                (
+                    b'forwarded',
+                    b'for=203.0.113.8;proto=https;host=example.com;path=/svc, '
+                    b'for=10.0.0.1;proto=http;host=internal.example',
+                ),
+            ],
+            client=('10.0.0.2', 5001),
+            server=('127.0.0.1', 8000),
+            scheme='http',
+            root_path='',
+            enabled=True,
+            forwarded_allow_ips=('10.0.0.0/8',),
+        )
+        self.assertEqual(view.client, ('203.0.113.8', 5001))
+        self.assertEqual(view.scheme, 'https')
+        self.assertEqual(view.server, ('example.com', 8000))
+        self.assertEqual(view.root_path, '/svc')
+
+    def test_x_forwarded_uses_proxy_appended_rightmost_values(self):
+        view = resolve_proxy_view(
+            [
+                (b'x-forwarded-for', b'127.0.0.1'),
+                (b'x-forwarded-for', b'203.0.113.8'),
+                (b'x-forwarded-proto', b'http, https'),
+                (b'x-forwarded-host', b'attacker.example, example.com'),
+                (b'x-forwarded-prefix', b'/admin, /svc'),
+            ],
+            client=('127.0.0.1', 5001),
+            server=('127.0.0.1', 8000),
+            scheme='http',
+            root_path='',
+            enabled=True,
+            forwarded_allow_ips=('127.0.0.1',),
+        )
+        self.assertEqual(view.client, ('203.0.113.8', 5001))
+        self.assertEqual(view.scheme, 'https')
+        self.assertEqual(view.server, ('example.com', 8000))
+        self.assertEqual(view.root_path, '/svc')
+
+    def test_malformed_forwarded_ports_preserve_transport_addresses(self):
+        malformed_ports = (b'invalid', b'65536', b'\xb2', b'9' * 5000)
+        for malformed_port in malformed_ports:
+            with self.subTest(port=malformed_port):
+                view = resolve_proxy_view(
+                    [
+                        (
+                            b'forwarded',
+                            b'for="[::1]:' + malformed_port
+                            + b'";host="[2001:db8::1]:' + malformed_port + b'"',
+                        ),
+                    ],
+                    client=('127.0.0.1', 5001),
+                    server=('127.0.0.1', 8000),
+                    scheme='http',
+                    enabled=True,
+                    forwarded_allow_ips=('127.0.0.1',),
+                )
+                self.assertEqual(view.client, ('127.0.0.1', 5001))
+                self.assertEqual(view.server, ('127.0.0.1', 8000))
+
+    def test_bracketed_ipv6_ports_are_preserved(self):
+        view = resolve_proxy_view(
+            [
+                (
+                    b'forwarded',
+                    b'for="[2001:db8::10]:443";host="[2001:db8::20]:65535"',
+                ),
+            ],
+            client=('127.0.0.1', 5001),
+            server=('127.0.0.1', 8000),
+            scheme='http',
+            enabled=True,
+            forwarded_allow_ips=('127.0.0.1',),
+        )
+        self.assertEqual(view.client, ('2001:db8::10', 443))
+        self.assertEqual(view.server, ('2001:db8::20', 65535))
+
     def test_untrusted_proxy_headers_are_ignored(self):
         view = resolve_proxy_view(
             [

@@ -23,6 +23,13 @@ class QuicConnectionBaseMixin:
     def _recv_1rtt_keys(self) -> QuicPacketProtectionKeys:
         return self.server_1rtt_keys if self.is_client else self.client_1rtt_keys
 
+    def _stateless_reset_token(self, connection_id: bytes) -> bytes:
+        return derive_secret(
+            connection_id + self._stateless_reset_secret,
+            b'stateless-reset',
+            length=16,
+        )
+
     def _space_state(self, packet_space: str) -> _PacketSpaceState:
         normalized = PACKET_SPACE_APPLICATION if packet_space == PACKET_SPACE_ZERO_RTT else packet_space
         if normalized not in self._packet_spaces:
@@ -54,11 +61,41 @@ class QuicConnectionBaseMixin:
                     clock=self._congestion_clock,
                 ),
                 max_udp_payload_size=path_budget,
+                validated=False,
             )
             if self.peer_transport_parameters is not None:
                 state.recovery.rtt.max_ack_delay = self.recovery.rtt.max_ack_delay
             self._path_states[path_key] = state
         return state
+
+    def _mark_path_validated(self, addr: tuple[str, int] | None = None) -> _PathRuntime:
+        path_key = self._active_path_key if addr is None else self._path_key_for_addr(addr)
+        state = self._path_state(path_key)
+        state.validated = True
+        if path_key == self._active_path_key or addr == self._path_addr:
+            self.address_validated = True
+        return state
+
+    def _path_keys_for_datagram(self, datagram: bytes) -> set[Any]:
+        path_keys = {
+            meta.path_key
+            for ref in self._packet_refs_for_datagram(datagram)
+            if (meta := self._sent_packets.get(ref)) is not None
+        }
+        return path_keys or {self._active_path_key}
+
+    def send_address_for_datagram(
+        self,
+        datagram: bytes,
+        *,
+        fallback: tuple[str, int],
+    ) -> tuple[str, int]:
+        path_keys = self._path_keys_for_datagram(datagram)
+        if len(path_keys) == 1:
+            addr = self._path_state(next(iter(path_keys))).addr
+            if addr is not None:
+                return addr
+        return fallback
 
     def _effective_send_datagram_size(self, path_key: Any | None = None) -> int:
         selected = self._active_path_key if path_key is None else path_key
@@ -232,7 +269,7 @@ class QuicConnectionBaseMixin:
             transport_parameters.stateless_reset_token = None
         else:
             if transport_parameters.stateless_reset_token is None:
-                transport_parameters.stateless_reset_token = derive_secret(self.local_cid + self.secret, b'stateless-reset', length=16)
+                transport_parameters.stateless_reset_token = self._stateless_reset_token(self.local_cid)
             if self._original_destination_connection_id is not None:
                 transport_parameters.original_destination_connection_id = self._original_destination_connection_id
             if self._retry_source_connection_id is not None:

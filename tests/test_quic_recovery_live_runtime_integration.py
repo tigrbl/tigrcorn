@@ -63,7 +63,24 @@ class QuicRecoveryLiveRuntimeIntegrationTests(unittest.TestCase):
         mover = QuicConnection(is_client=True, secret=b'shared', local_cid=b'cli1cli1', remote_cid=b'srv1srv1')
         stationary.receive_datagram(mover.send_stream_data(0, b'first', fin=False), addr=('127.0.0.1', 1000))
         first_path = stationary.recovery
-        stationary.receive_datagram(mover.send_stream_data(4, b'second', fin=False), addr=('127.0.0.1', 1001))
+        candidate_events = stationary.receive_datagram(
+            mover.send_stream_data(4, b'second', fin=False),
+            addr=('127.0.0.1', 1001),
+        )
+        self.assertFalse(any(event.kind == 'path_migrated' for event in candidate_events))
+        self.assertIs(stationary.recovery, first_path)
+
+        challenge_seen = False
+        for datagram in stationary.take_pending_datagrams():
+            events = mover.receive_datagram(datagram)
+            challenge_seen = challenge_seen or any(event.kind == 'path_challenge' for event in events)
+        self.assertTrue(challenge_seen)
+        validation_events = []
+        for datagram in mover.take_pending_datagrams():
+            validation_events.extend(
+                stationary.receive_datagram(datagram, addr=('127.0.0.1', 1001))
+            )
+        self.assertTrue(any(event.kind == 'path_migrated' for event in validation_events))
         second_path = stationary.recovery
         self.assertIsNot(first_path, second_path)
         self.assertIn(('127.0.0.1', 1000), stationary._path_states)

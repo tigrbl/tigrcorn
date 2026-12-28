@@ -11,7 +11,15 @@ from .tickets import *
 from .certificates import *
 
 class _QuicTlsClientHandshakeMixin:
+    def _require_server_flight_state(self, message_name: str, *expected_states: str) -> None:
+        if self.state not in expected_states:
+            _raise_tls(
+                AlertDescription.UNEXPECTED_MESSAGE,
+                f'received {message_name} in an unexpected handshake state',
+            )
+
     def _handle_server_hello(self, message: ServerHello) -> bytes:
+        self._require_server_flight_state('ServerHello', 'client_wait_server')
         if self._last_client_hello is None or self._last_client_hello_bytes is None:
             _raise_tls(AlertDescription.INTERNAL_ERROR, 'client hello state is unavailable')
         offered = extension_dict(message.extensions)
@@ -84,9 +92,11 @@ class _QuicTlsClientHandshakeMixin:
         client_hs, server_hs = self._derive_handshake_secrets()
         self._client_handshake_secret = client_hs
         self._server_handshake_secret = server_hs
+        self.state = 'client_wait_encrypted_extensions'
         return b''
 
     def _handle_encrypted_extensions(self, message: EncryptedExtensions) -> None:
+        self._require_server_flight_state('EncryptedExtensions', 'client_wait_encrypted_extensions')
         offered = extension_dict(message.extensions)
         if offered.get(ExtensionType.EARLY_DATA, False) and (not self.early_data_requested or self._received_hrr):
             _raise_tls(AlertDescription.ILLEGAL_PARAMETER, 'server accepted early data without a valid client offer')
@@ -104,8 +114,14 @@ class _QuicTlsClientHandshakeMixin:
         self.early_data_accepted = bool(offered.get(ExtensionType.EARLY_DATA, False))
         encoded = message.encode()
         self._transcript.append(encoded)
+        self.state = 'client_wait_server_finished' if self._using_psk else 'client_wait_server_certificate'
 
     def _handle_certificate_request(self, message: CertificateRequest) -> None:
+        self._require_server_flight_state(
+            'CertificateRequest',
+            'client_wait_server_certificate',
+            'client_wait_server_finished',
+        )
         if self._client_certificate_requested:
             _raise_tls(AlertDescription.UNEXPECTED_MESSAGE, 'received duplicate CertificateRequest')
         if message.request_context:
@@ -121,19 +137,26 @@ class _QuicTlsClientHandshakeMixin:
         self._transcript.append(encoded)
 
     def _handle_server_certificate(self, message: Certificate) -> x509.Certificate:
+        self._require_server_flight_state('Certificate', 'client_wait_server_certificate')
         if not message.certificate_list:
             _raise_tls(AlertDescription.BAD_CERTIFICATE, 'server certificate chain is empty')
         chain = tuple(entry.cert_data for entry in message.certificate_list)
         self.peer_certificate_chain_pem = chain
         encoded = message.encode()
         self._transcript.append(encoded)
-        return self._load_selected_peer_certificate()
+        leaf = self._load_selected_peer_certificate()
+        self._peer_certificate_present = True
+        self.state = 'client_wait_server_certificate_verify'
+        return leaf
 
     def _handle_server_certificate_verify(self, message: CertificateVerify) -> None:
+        self._require_server_flight_state('CertificateVerify', 'client_wait_server_certificate_verify')
         leaf = self._load_selected_peer_certificate()
         payload = _certificate_verify_input(_SERVER_CERT_VERIFY_CONTEXT, self._current_transcript_hash())
         _verify_with_scheme(leaf.public_key(), message.algorithm, message.signature, payload)
         self._transcript.append(message.encode())
+        self._peer_certificate_verify_received = True
+        self.state = 'client_wait_server_finished'
 
     def _handle_client_certificate(self, message: Certificate) -> None:
         if not self._client_certificate_requested:
@@ -156,6 +179,12 @@ class _QuicTlsClientHandshakeMixin:
         self._peer_certificate_verify_received = True
 
     def _handle_server_finished(self, message: Finished) -> bytes:
+        self._require_server_flight_state('Finished', 'client_wait_server_finished')
+        if not self._using_psk:
+            if not self._peer_certificate_present:
+                _raise_tls(AlertDescription.CERTIFICATE_REQUIRED, 'server certificate is missing')
+            if not self._peer_certificate_verify_received:
+                _raise_tls(AlertDescription.HANDSHAKE_FAILURE, 'server CertificateVerify is missing')
         if self._server_handshake_secret is None:
             _raise_tls(AlertDescription.INTERNAL_ERROR, 'server handshake secret is unavailable')
         if not self._key_schedule.verify_finished(message.verify_data, base_key=self._server_handshake_secret, transcript=self._transcript):

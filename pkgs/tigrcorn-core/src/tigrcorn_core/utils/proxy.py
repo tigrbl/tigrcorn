@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from ipaddress import ip_address, ip_network
 from typing import Iterable, Sequence
 
-from .headers import get_header
+from .headers import get_headers
 
 
 @dataclass(slots=True)
@@ -32,37 +32,92 @@ def _normalize_root_path(root_path: str) -> str:
     return root_path.rstrip('/') or '/'
 
 
+def _parse_port(value: str) -> int | None:
+    if not value.isascii() or not value.isdigit():
+        return None
+    try:
+        port = int(value)
+    except ValueError:
+        return None
+    return port if 0 <= port <= 65535 else None
+
+
 def _split_host_port(value: str) -> tuple[str, int | None]:
     value = value.strip().strip('"')
     if not value:
         return '', None
-    if value.startswith('[') and ']:' in value:
-        host, port = value.rsplit(':', 1)
-        return host[1:-1], int(port)
-    if value.count(':') == 1 and value.rsplit(':', 1)[1].isdigit():
-        host, port = value.rsplit(':', 1)
-        return host, int(port)
+    if value.startswith('['):
+        closing_bracket = value.find(']')
+        if closing_bracket == -1:
+            return '', None
+        host = value[1:closing_bracket]
+        suffix = value[closing_bracket + 1:]
+        if not suffix:
+            return host, None
+        if not suffix.startswith(':'):
+            return '', None
+        port = _parse_port(suffix[1:])
+        return (host, port) if port is not None else ('', None)
+    if value.count(':') == 1:
+        host, raw_port = value.rsplit(':', 1)
+        port = _parse_port(raw_port)
+        return (host, port) if port is not None else ('', None)
     return value.strip('[]'), None
 
 
-def _first_csv(value: str | None) -> str | None:
-    if not value:
-        return None
-    first = value.split(',', 1)[0].strip()
-    return first or None
+def _split_quoted(value: str, delimiter: str) -> list[str]:
+    parts: list[str] = []
+    start = 0
+    quoted = False
+    escaped = False
+    for index, character in enumerate(value):
+        if escaped:
+            escaped = False
+        elif quoted and character == '\\':
+            escaped = True
+        elif character == '"':
+            quoted = not quoted
+        elif character == delimiter and not quoted:
+            part = value[start:index].strip()
+            if part:
+                parts.append(part)
+            start = index + 1
+    if quoted or escaped:
+        return []
+    part = value[start:].strip()
+    if part:
+        parts.append(part)
+    return parts
 
 
-def _parse_forwarded(header_value: str | None) -> dict[str, str]:
-    if not header_value:
-        return {}
-    first = header_value.split(',', 1)[0]
+def _header_values(headers: Iterable[tuple[bytes, bytes]], name: bytes) -> list[str]:
+    values: list[str] = []
+    for value in get_headers(headers, name):
+        decoded = _decode(value)
+        if decoded is not None:
+            values.append(decoded)
+    return values
+
+
+def _csv_values(values: Iterable[str]) -> list[str]:
+    result: list[str] = []
+    for value in values:
+        result.extend(_split_quoted(value, ','))
+    return result
+
+
+def _parse_forwarded_element(element: str) -> dict[str, str]:
     result: dict[str, str] = {}
-    for part in first.split(';'):
+    for part in _split_quoted(element, ';'):
         if '=' not in part:
             continue
         key, value = part.split('=', 1)
         result[key.strip().lower()] = value.strip().strip('"')
     return result
+
+
+def _parse_forwarded(header_values: Iterable[str]) -> list[dict[str, str]]:
+    return [_parse_forwarded_element(element) for element in _csv_values(header_values)]
 
 
 def _client_ip(client: tuple[str, int] | None) -> str | None:
@@ -100,6 +155,65 @@ def _trusted(client: tuple[str, int] | None, allowlist: Sequence[str]) -> bool:
     return False
 
 
+def _trusted_chain_hop(client: tuple[str, int], allowlist: Sequence[str]) -> bool:
+    if any(entry.strip() == '*' for entry in allowlist):
+        return False
+    return _trusted(client, allowlist)
+
+
+def _select_forwarded(
+    elements: Sequence[dict[str, str]],
+    *,
+    client: tuple[str, int] | None,
+    allowlist: Sequence[str],
+) -> tuple[dict[str, str], tuple[str, int] | None]:
+    if not elements:
+        return {}, None
+    selected_index = len(elements) - 1
+    selected_client: tuple[str, int] | None = None
+    fallback_port = client[1] if client else 0
+    for index in range(len(elements) - 1, -1, -1):
+        forwarded_for = elements[index].get('for')
+        if not forwarded_for:
+            break
+        try:
+            host, port = _split_host_port(forwarded_for)
+        except ValueError:
+            break
+        if not host:
+            break
+        selected_index = index
+        selected_client = (host, port or fallback_port)
+        if not _trusted_chain_hop(selected_client, allowlist):
+            break
+    return elements[selected_index], selected_client
+
+
+def _select_x_forwarded_client(
+    values: Sequence[str],
+    *,
+    client: tuple[str, int] | None,
+    allowlist: Sequence[str],
+) -> tuple[str, int] | None:
+    selected: tuple[str, int] | None = None
+    fallback_port = client[1] if client else 0
+    for value in reversed(values):
+        try:
+            host, port = _split_host_port(value)
+        except ValueError:
+            break
+        if not host:
+            break
+        selected = (host, port or fallback_port)
+        if not _trusted_chain_hop(selected, allowlist):
+            break
+    return selected
+
+
+def _last(values: Sequence[str]) -> str | None:
+    return values[-1] if values else None
+
+
 def resolve_proxy_view(
     headers: Iterable[tuple[bytes, bytes]],
     *,
@@ -115,22 +229,28 @@ def resolve_proxy_view(
     if not enabled or not _trusted(client, forwarded_allow_ips):
         return view
 
-    forwarded = _parse_forwarded(_decode(get_header(headers, b'forwarded')))
-    xf_for = _first_csv(_decode(get_header(headers, b'x-forwarded-for')))
-    xf_proto = _first_csv(_decode(get_header(headers, b'x-forwarded-proto')))
-    xf_host = _first_csv(_decode(get_header(headers, b'x-forwarded-host')))
-    xf_prefix = _first_csv(_decode(get_header(headers, b'x-forwarded-prefix')))
-    x_script_name = _decode(get_header(headers, b'x-script-name'))
+    header_list = list(headers)
+    forwarded_elements = _parse_forwarded(_header_values(header_list, b'forwarded'))
+    forwarded, forwarded_client = _select_forwarded(
+        forwarded_elements,
+        client=client,
+        allowlist=forwarded_allow_ips,
+    )
+    xf_for = _csv_values(_header_values(header_list, b'x-forwarded-for'))
+    xf_client = _select_x_forwarded_client(
+        xf_for,
+        client=client,
+        allowlist=forwarded_allow_ips,
+    )
+    xf_proto = _last(_csv_values(_header_values(header_list, b'x-forwarded-proto')))
+    xf_host = _last(_csv_values(_header_values(header_list, b'x-forwarded-host')))
+    xf_prefix = _last(_csv_values(_header_values(header_list, b'x-forwarded-prefix')))
+    x_script_name = _last(_csv_values(_header_values(header_list, b'x-script-name')))
 
-    forwarded_for = forwarded.get('for')
-    if forwarded_for:
-        host, port = _split_host_port(forwarded_for)
-        if host:
-            view.client = (host, port or (client[1] if client else 0))
-    elif xf_for:
-        host, port = _split_host_port(xf_for)
-        if host:
-            view.client = (host, port or (client[1] if client else 0))
+    if forwarded_client:
+        view.client = forwarded_client
+    elif xf_client:
+        view.client = xf_client
 
     forwarded_proto = forwarded.get('proto')
     if forwarded_proto:

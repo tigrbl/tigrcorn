@@ -1,9 +1,42 @@
+import hashlib
 import unittest
+from unittest.mock import patch
 
 from tigrcorn.security.tls13.extensions import ExtensionType, OfferedPsks, TransportParameters, extension_dict
 from tigrcorn.security.tls13.handshake import TlsAlertError
 from tigrcorn.security.tls13.messages import ClientHello, KeyUpdate, ServerHello, decode_handshake_messages
 from tigrcorn.transports.quic.handshake import QuicTlsHandshakeDriver, generate_self_signed_certificate
+from tigrcorn_security.tls13.handshake import replay
+
+
+class Tls13ReplayCacheTests(unittest.TestCase):
+    def setUp(self):
+        with replay._REPLAY_CACHE_LOCK:
+            replay._REPLAY_CACHE.clear()
+            replay._REPLAY_CACHE_EXPIRATIONS.clear()
+
+    def tearDown(self):
+        with replay._REPLAY_CACHE_LOCK:
+            replay._REPLAY_CACHE.clear()
+            replay._REPLAY_CACHE_EXPIRATIONS.clear()
+
+    @patch.object(replay, '_MAX_REPLAY_CACHE_ENTRIES', 2)
+    def test_replay_cache_fails_closed_at_capacity(self):
+        self.assertTrue(replay._claim_ticket_for_0rtt(b'ticket-a', now_ms=0, ticket_lifetime=10))
+        self.assertTrue(replay._claim_ticket_for_0rtt(b'ticket-b', now_ms=0, ticket_lifetime=10))
+        self.assertFalse(replay._claim_ticket_for_0rtt(b'ticket-c', now_ms=0, ticket_lifetime=10))
+        self.assertFalse(replay._claim_ticket_for_0rtt(b'ticket-a', now_ms=0, ticket_lifetime=10))
+        self.assertEqual(len(replay._REPLAY_CACHE), 2)
+        self.assertEqual(len(replay._REPLAY_CACHE_EXPIRATIONS), 2)
+
+    @patch.object(replay, '_MAX_REPLAY_CACHE_ENTRIES', 2)
+    def test_replay_cache_reclaims_expired_capacity(self):
+        self.assertTrue(replay._claim_ticket_for_0rtt(b'long-lived', now_ms=0, ticket_lifetime=10))
+        self.assertTrue(replay._claim_ticket_for_0rtt(b'short-lived', now_ms=0, ticket_lifetime=1))
+        self.assertTrue(replay._claim_ticket_for_0rtt(b'replacement', now_ms=1_000, ticket_lifetime=10))
+        self.assertIn(hashlib.sha256(b'long-lived').digest(), replay._REPLAY_CACHE)
+        self.assertNotIn(hashlib.sha256(b'short-lived').digest(), replay._REPLAY_CACHE)
+        self.assertEqual(len(replay._REPLAY_CACHE), 2)
 
 
 class Tls13EngineUpgradeTests(unittest.TestCase):
@@ -148,6 +181,8 @@ class Tls13EngineUpgradeTests(unittest.TestCase):
         replay_server.receive(replay_finished)
         self.assertFalse(replay_server.early_data_accepted)
         self.assertFalse(replay_client.early_data_accepted)
+        self.assertTrue(replay_server.complete)
+        self.assertTrue(replay_client.complete)
 
     def test_tls_key_update_handshake_message_is_rejected_for_quic(self):
         cert_pem, _key_pem = generate_self_signed_certificate('server.example')

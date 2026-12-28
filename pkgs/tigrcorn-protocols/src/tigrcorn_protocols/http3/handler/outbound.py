@@ -28,7 +28,9 @@ class HTTP3OutboundMixin:
             return
         if self._can_send_now(session, raw):
             session.quic.confirm_datagram_sent(raw)
-            endpoint.send(raw, addr)
+            resolve_addr = getattr(session.quic, "send_address_for_datagram", None)
+            send_addr = addr if resolve_addr is None else resolve_addr(raw, fallback=addr)
+            endpoint.send(raw, send_addr)
             session.bytes_sent += len(raw)
             if self.metrics is not None:
                 self.metrics.quic_datagram_sent(len(raw))
@@ -108,7 +110,13 @@ class HTTP3OutboundMixin:
                 break
             session.pending_outbound.pop(0)
             session.quic.confirm_datagram_sent(raw)
-            endpoint.send(raw, session.addr)
+            resolve_addr = getattr(session.quic, "send_address_for_datagram", None)
+            send_addr = (
+                session.addr
+                if resolve_addr is None
+                else resolve_addr(raw, fallback=session.addr)
+            )
+            endpoint.send(raw, send_addr)
             session.bytes_sent += len(raw)
             if self.metrics is not None:
                 self.metrics.quic_datagram_sent(len(raw))
@@ -117,10 +125,7 @@ class HTTP3OutboundMixin:
             session.outbound_progress.set()
 
     def _can_send_now(self, session: HTTP3Session, raw: bytes) -> bool:
-        amplification_ok = session.address_validated or (
-            session.bytes_sent + len(raw) <= (session.bytes_received * 3)
-        )
-        return amplification_ok and session.quic.can_transmit_datagram(raw)
+        return session.quic.can_transmit_datagram(raw)
 
     def _cancel_session_timer(self, session: HTTP3Session) -> None:
         if session.timer_handle is not None:
@@ -166,30 +171,84 @@ class HTTP3OutboundMixin:
             delay, self._fire_session_timer, session, endpoint
         )
 
+    def _register_session_addr(
+        self, session: HTTP3Session, addr: tuple[str, int]
+    ) -> None:
+        previous = self.sessions.get(addr)
+        if previous is not None and previous is not session:
+            previous.registered_addrs.discard(addr)
+        self.sessions[addr] = session
+        session.registered_addrs.add(addr)
+
+    def _unregister_session_addr(
+        self, session: HTTP3Session, addr: tuple[str, int]
+    ) -> None:
+        if self.sessions.get(addr) is session:
+            self.sessions.pop(addr, None)
+        session.registered_addrs.discard(addr)
+
+    def _session_is_registered(self, session: HTTP3Session) -> bool:
+        if any(
+            self.sessions.get(addr) is session for addr in session.registered_addrs
+        ):
+            return True
+        return any(
+            self.sessions_by_local_cid.get(cid) is session
+            for cid in session.registered_local_cids
+        )
+
     def _close_session(self, session: HTTP3Session) -> None:
+        if session.closed:
+            return
+        session.closed = True
+        self._cancel_session_timer(session)
         for task in session.http_tasks.values():
             task.cancel()
         self._release_h3_admission(session)
-        removed = self.sessions.pop(session.addr, None)
-        if removed is session:
+        was_registered = self._session_is_registered(session)
+        registered_addrs = set(session.registered_addrs)
+        if self.sessions.get(session.addr) is session:
+            registered_addrs.add(session.addr)
+        for addr in registered_addrs:
+            self._unregister_session_addr(session, addr)
+        registered_cids = set(session.registered_local_cids)
+        for cid in (session.quic.local_cid, session.quic.retry_source_connection_id):
+            if cid and self.sessions_by_local_cid.get(cid) is session:
+                registered_cids.add(cid)
+        session.registered_local_cids.update(registered_cids)
+        self._unregister_session_cids(session)
+        if session.scheduler_connection_lease is not None:
+            session.scheduler_connection_lease.release()
+            session.scheduler_connection_lease = None
+        if was_registered:
             self._close_h3_connection(session, reason="quic-session-close")
             self.trace_webtransport(
                 "quic.session.close", **self._trace_session_fields(session)
             )
-            self.sessions_by_local_cid.pop(session.quic.local_cid, None)
             if self.metrics is not None:
                 self.metrics.quic_session_closed()
 
     async def close(self) -> None:
         async with self._lock:
-            for session in list(self.sessions.values()):
-                self._cancel_session_timer(session)
+            registered_sessions: list[HTTP3Session] = []
+            seen: set[int] = set()
+            for session in (
+                *self.sessions.values(),
+                *self.sessions_by_local_cid.values(),
+            ):
+                if id(session) in seen:
+                    continue
+                seen.add(id(session))
+                registered_sessions.append(session)
+            for session in registered_sessions:
                 await self._abort_session_tunnels(session)
                 await self._abort_session_websockets(session)
                 await self._abort_session_webtransports(session)
                 self._close_session(session)
             self.sessions.clear()
             self.sessions_by_local_cid.clear()
+            for sessions_for_length in self.sessions_by_local_cid_length:
+                sessions_for_length.clear()
 
     def _fire_session_timer(self, session: HTTP3Session, endpoint: UDPEndpoint) -> None:
         transport = getattr(endpoint, "transport", None)
@@ -202,7 +261,22 @@ class HTTP3OutboundMixin:
         if loop.is_closed():
             return
         session.timer_handle = None
-        loop.create_task(self._on_session_timer(session, endpoint))
+        timer = self._on_session_timer(session, endpoint)
+        try:
+            self._spawn_protocol_task(
+                timer,
+                owner=f"http3-timer:{session.runtime_id or id(session)}",
+                name=f"tigrcorn-h3-timer-{session.runtime_id or id(session)}",
+            )
+        except RuntimeError:
+            timer.close()
+            if self.metrics is not None:
+                self.metrics.scheduler_task_rejected()
+            # Keep one retry so the normal asynchronous teardown can run.
+            if not session.closed and self._session_is_registered(session):
+                session.timer_handle = loop.call_later(
+                    0.1, self._fire_session_timer, session, endpoint
+                )
 
     async def _on_session_timer(
         self, session: HTTP3Session, endpoint: UDPEndpoint
@@ -211,10 +285,7 @@ class HTTP3OutboundMixin:
             transport = getattr(endpoint, "transport", None)
             if transport is None or transport.is_closing():
                 return
-            if (
-                session.addr not in self.sessions
-                or self.sessions.get(session.addr) is not session
-            ):
+            if session.closed or not self._session_is_registered(session):
                 return
             idle_timeout = float(self.config.quic.idle_timeout)
             if (
@@ -333,5 +404,5 @@ class HTTP3OutboundMixin:
         # resolved before packet encoding, never by reordering wire datagrams.
         session.pending_outbound.extend(outbound)
         self._flush_pending_outbound(session, endpoint)
-        if self.sessions.get(session.addr) is session:
+        if not session.closed and self._session_is_registered(session):
             self._arm_session_timer(session, endpoint)

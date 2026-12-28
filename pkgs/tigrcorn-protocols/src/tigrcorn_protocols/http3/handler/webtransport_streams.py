@@ -269,7 +269,21 @@ class HTTP3WebTransportStreamsMixin(HTTP3WebTransportStreamsMixinSender):
             profile=profile.profile.value,
             setting_id=f'{profile.setting_codepoint:#x}',
         )
-        await webtransport.start()
+        if not await webtransport.start():
+            self._on_webtransport_stream_closed(session, stream_id)
+            if self.metrics is not None:
+                self.metrics.scheduler_task_rejected()
+            self.access_logger.log_http(
+                session.addr, "CONNECT", request.path, 503, "HTTP/3"
+            )
+            return self._build_http3_response_datagrams_locked(
+                session,
+                stream_id,
+                503,
+                [(b"content-type", b"text/plain")],
+                b"scheduler overloaded",
+                end_stream=True,
+            )
         self.access_logger.log_http(session.addr, 'CONNECT', request.path, 200, 'HTTP/3')
         self.trace_webtransport(
             'webtransport.connect.response',

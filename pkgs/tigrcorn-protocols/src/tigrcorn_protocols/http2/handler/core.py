@@ -114,3 +114,9 @@ class HTTP2ConnectionHandler(
         self.keepalive_task: asyncio.Task[None] | None = None
         self.running = True
         self._continuation_stream_id: int | None = None
+
+    def _spawn_protocol_task(self, coro, *, owner: str, name: str):
+        scheduler = getattr(self, "scheduler", None)
+        if scheduler is None:
+            return asyncio.create_task(coro, name=name)
+        return scheduler.spawn_tracked(coro, owner=owner, name=name)

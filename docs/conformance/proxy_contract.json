@@ -6,8 +6,9 @@
   ],
   "contract_version": 1,
   "normalization": [
-    "Forwarded processing uses only the first forwarded-element entry.",
-    "X-Forwarded-* processing uses only the first CSV token.",
+    "Repeated forwarding fields are processed in wire order rather than trusting the first field.",
+    "Forwarded processing walks from the trusted right edge and removes verified proxy hops.",
+    "X-Forwarded-For walks from the trusted right edge; other X-Forwarded-* fields and X-Script-Name use the rightmost proxy-appended value.",
     "Host values normalize bracketed IPv6 host:port forms.",
     "Root paths normalize to leading-slash form and strip trailing slashes except for /.",
     "When both configured root_path and a trusted forwarded prefix are present, Tigrcorn composes them into a single normalized root_path.",
@@ -16,7 +17,7 @@
   "precedence": [
     {
       "field": "client",
-      "selection": "first available source from a trusted immediate peer",
+      "selection": "client-facing element after removing verified proxies from the trusted right edge, preferring Forwarded over X-Forwarded-For",
       "sources": [
         "Forwarded.for",
         "X-Forwarded-For",

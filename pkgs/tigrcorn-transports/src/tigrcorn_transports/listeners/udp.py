@@ -17,13 +17,32 @@ logger = logging.getLogger("tigrcorn")
 
 class _UDPProtocol(asyncio.DatagramProtocol):
     _PEER_STARTUP_PRIORITY_SECONDS = 4.0
+    _URGENT_QUEUE_MAX_DATAGRAMS = 256
+    _NORMAL_QUEUE_MAX_DATAGRAMS = 1024
+    _URGENT_QUEUE_MAX_BYTES = 2 * 1024 * 1024
+    _NORMAL_QUEUE_MAX_BYTES = 8 * 1024 * 1024
+    _MAX_QUEUED_DATAGRAMS_PER_PEER = 256
 
     def __init__(
         self,
         callback: Callable[..., Awaitable[None] | None],
         *,
         dispatch_workers: int = 4,
+        urgent_queue_max_datagrams: int = _URGENT_QUEUE_MAX_DATAGRAMS,
+        normal_queue_max_datagrams: int = _NORMAL_QUEUE_MAX_DATAGRAMS,
+        urgent_queue_max_bytes: int = _URGENT_QUEUE_MAX_BYTES,
+        normal_queue_max_bytes: int = _NORMAL_QUEUE_MAX_BYTES,
+        max_queued_datagrams_per_peer: int = _MAX_QUEUED_DATAGRAMS_PER_PEER,
     ) -> None:
+        limits = (
+            urgent_queue_max_datagrams,
+            normal_queue_max_datagrams,
+            urgent_queue_max_bytes,
+            normal_queue_max_bytes,
+            max_queued_datagrams_per_peer,
+        )
+        if any(limit <= 0 for limit in limits):
+            raise ValueError("UDP ingress queue limits must be positive")
         self.callback = callback
         # One worker is reserved for QUIC long-header traffic.  A minimum of
         # two workers ensures bulk media can never occupy the handshake lane.
@@ -31,10 +50,90 @@ class _UDPProtocol(asyncio.DatagramProtocol):
         self.transport: asyncio.DatagramTransport | None = None
         self.endpoint: UDPEndpoint | None = None
         self.tasks: set[asyncio.Task[None]] = set()
-        self.urgent_queue: asyncio.Queue[tuple[int, UDPPacket]] = asyncio.Queue()
-        self.normal_queue: asyncio.Queue[tuple[int, UDPPacket]] = asyncio.Queue()
+        self.urgent_queue: asyncio.Queue[tuple[int, UDPPacket]] = asyncio.Queue(
+            maxsize=urgent_queue_max_datagrams
+        )
+        self.normal_queue: asyncio.Queue[tuple[int, UDPPacket]] = asyncio.Queue(
+            maxsize=normal_queue_max_datagrams
+        )
+        self._queue_byte_limits = {
+            "urgent": urgent_queue_max_bytes,
+            "normal": normal_queue_max_bytes,
+        }
+        self._queued_bytes = {"urgent": 0, "normal": 0}
+        self._max_queued_datagrams_per_peer = max_queued_datagrams_per_peer
+        self._queued_datagrams_per_peer: dict[
+            tuple[str, tuple[str, int]], int
+        ] = {}
+        self._dropped_datagrams = {"urgent": 0, "normal": 0}
+        self._dropped_bytes = {"urgent": 0, "normal": 0}
         self._peer_priority_until: dict[tuple[str, int], float] = {}
+        self._max_priority_peers = (
+            urgent_queue_max_datagrams + normal_queue_max_datagrams
+        )
         self._sequence = 0
+
+    def ingress_stats(self) -> dict[str, int]:
+        """Return bounded queue occupancy and overload-drop counters."""
+
+        return {
+            "urgent_queue_datagrams": self.urgent_queue.qsize(),
+            "urgent_queue_bytes": self._queued_bytes["urgent"],
+            "urgent_dropped_datagrams": self._dropped_datagrams["urgent"],
+            "urgent_dropped_bytes": self._dropped_bytes["urgent"],
+            "normal_queue_datagrams": self.normal_queue.qsize(),
+            "normal_queue_bytes": self._queued_bytes["normal"],
+            "normal_dropped_datagrams": self._dropped_datagrams["normal"],
+            "normal_dropped_bytes": self._dropped_bytes["normal"],
+        }
+
+    def _record_drop(self, lane: str, size: int) -> None:
+        self._dropped_datagrams[lane] += 1
+        self._dropped_bytes[lane] += size
+
+    def _enqueue(
+        self,
+        lane: str,
+        data: bytes,
+        addr: tuple[str, int],
+    ) -> bool:
+        queue = self.urgent_queue if lane == "urgent" else self.normal_queue
+        size = len(data)
+        peer_key = (lane, addr)
+        peer_depth = self._queued_datagrams_per_peer.get(peer_key, 0)
+        if (
+            queue.full()
+            or self._queued_bytes[lane] + size > self._queue_byte_limits[lane]
+            or peer_depth >= self._max_queued_datagrams_per_peer
+        ):
+            self._record_drop(lane, size)
+            return False
+
+        packet = UDPPacket(data=data, addr=addr)
+        try:
+            queue.put_nowait((self._sequence, packet))
+        except asyncio.QueueFull:
+            self._record_drop(lane, size)
+            return False
+        self._queued_bytes[lane] += size
+        self._queued_datagrams_per_peer[peer_key] = peer_depth + 1
+        return True
+
+    def _release_queued_packet(self, lane: str, packet: UDPPacket) -> None:
+        self._queued_bytes[lane] = max(0, self._queued_bytes[lane] - len(packet))
+        peer_key = (lane, packet.addr)
+        peer_depth = self._queued_datagrams_per_peer.get(peer_key, 0)
+        if peer_depth <= 1:
+            self._queued_datagrams_per_peer.pop(peer_key, None)
+        else:
+            self._queued_datagrams_per_peer[peer_key] = peer_depth - 1
+
+    def _prioritize_peer(self, addr: tuple[str, int], deadline: float) -> None:
+        self._peer_priority_until.pop(addr, None)
+        if len(self._peer_priority_until) >= self._max_priority_peers:
+            oldest_peer = next(iter(self._peer_priority_until))
+            self._peer_priority_until.pop(oldest_peer, None)
+        self._peer_priority_until[addr] = deadline
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         self.transport = transport  # runtime transport provided by asyncio
@@ -59,14 +158,9 @@ class _UDPProtocol(asyncio.DatagramProtocol):
     def datagram_received(self, data: bytes, addr) -> None:  # type: ignore[override]
         if self.endpoint is None:
             return
-        packet = UDPPacket(data=data, addr=addr)
         self._sequence += 1
         loop_time = asyncio.get_running_loop().time()
         is_long_header = bool(data and data[0] & 0x80)
-        if is_long_header:
-            self._peer_priority_until[addr] = (
-                loop_time + self._PEER_STARTUP_PRIORITY_SECONDS
-            )
         priority_until = self._peer_priority_until.get(addr, 0.0)
         if priority_until and loop_time >= priority_until:
             self._peer_priority_until.pop(addr, None)
@@ -77,12 +171,14 @@ class _UDPProtocol(asyncio.DatagramProtocol):
                 for peer, deadline in self._peer_priority_until.items()
                 if loop_time < deadline
             }
-        queue = (
-            self.urgent_queue
-            if is_long_header or priority_until
-            else self.normal_queue
-        )
-        queue.put_nowait((self._sequence, packet))
+        lane = "urgent" if is_long_header or priority_until else "normal"
+        if not self._enqueue(lane, data, addr):
+            return
+        if is_long_header:
+            self._prioritize_peer(
+                addr,
+                loop_time + self._PEER_STARTUP_PRIORITY_SECONDS,
+            )
 
     async def _dispatch(
         self,
@@ -92,6 +188,8 @@ class _UDPProtocol(asyncio.DatagramProtocol):
     ) -> None:
         while True:
             _sequence, packet = await queue.get()
+            lane = "urgent" if urgent else "normal"
+            self._release_queued_packet(lane, packet)
             try:
                 if not urgent:
                     # queue.get() and a lightweight callback can both finish

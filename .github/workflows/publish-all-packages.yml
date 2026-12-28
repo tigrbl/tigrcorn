@@ -433,7 +433,7 @@ jobs:
           echo "has_artifacts=true" >> "$GITHUB_OUTPUT"
       - name: Publish Python distributions to TestPyPI
         if: ${{ github.event_name == 'release' && github.event.release.prerelease && steps.select-testpypi-dist.outputs.has_artifacts == 'true' }}
-        uses: cobycloud/actions/actions/pypi-publish@main
+        uses: cobycloud/actions/actions/pypi-publish@0d4599186861a2e4205ac655e5a06de3cd35dc2c
         with:
           publish-mode: trusted
           packages-dir: .publish-python
@@ -499,7 +499,7 @@ jobs:
           echo "has_artifacts=true" >> "$GITHUB_OUTPUT"
       - name: Publish Python distributions to PyPI
         if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false)) && steps.select-pypi-dist.outputs.has_artifacts == 'true' }}
-        uses: cobycloud/actions/actions/pypi-publish@main
+        uses: cobycloud/actions/actions/pypi-publish@0d4599186861a2e4205ac655e5a06de3cd35dc2c
         with:
           publish-mode: trusted
           packages-dir: .publish-python
@@ -639,7 +639,7 @@ jobs:
           name: wt-peer-probes-${{ github.sha }}
           path: .artifacts/wt-peer-probes
       - name: Create or update GitHub release with probe package
-        uses: cobycloud/actions/actions/github-release@main
+        uses: cobycloud/actions/actions/github-release@0d4599186861a2e4205ac655e5a06de3cd35dc2c
         with:
           tag-name: ${{ github.event_name == 'workflow_dispatch' && needs.prepare-release.outputs.npm_release_tag || github.ref_name }}
           name: ${{ github.event_name == 'workflow_dispatch' && needs.prepare-release.outputs.npm_release_tag || github.ref_name }}
@@ -665,7 +665,7 @@ jobs:
           ref: ${{ needs.prepare-release.outputs.commit_sha }}
       - name: Publish WebTransport peer probe package to npm dry run
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-        uses: cobycloud/actions/actions/npm-publish@main
+        uses: cobycloud/actions/actions/npm-publish@0d4599186861a2e4205ac655e5a06de3cd35dc2c
         with:
           publish-mode: trusted
           node-version: "25"
@@ -678,7 +678,7 @@ jobs:
           dry-run: "true"
       - name: Publish WebTransport peer probe package to npm
         if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dry_run }}
-        uses: cobycloud/actions/actions/npm-publish@main
+        uses: cobycloud/actions/actions/npm-publish@0d4599186861a2e4205ac655e5a06de3cd35dc2c
         with:
           publish-mode: trusted
           node-version: "25"
@@ -712,7 +712,7 @@ jobs:
           name: release-assets-${{ github.sha }}
           path: .artifacts/release-assets
       - name: Attach Python package and release evidence assets
-        uses: cobycloud/actions/actions/github-release@main
+        uses: cobycloud/actions/actions/github-release@0d4599186861a2e4205ac655e5a06de3cd35dc2c
         with:
           tag-name: ${{ github.event_name == 'workflow_dispatch' && needs.prepare-release.outputs.python_release_tag || github.ref_name }}
           name: ${{ github.event_name == 'workflow_dispatch' && needs.prepare-release.outputs.python_release_tag || github.ref_name }}

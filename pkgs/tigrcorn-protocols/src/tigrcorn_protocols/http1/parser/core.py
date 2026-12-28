@@ -23,7 +23,11 @@ async def read_http11_request(
 
     body = b''
     if parsed.body_kind == 'chunked':
-        body = await _read_chunked_body(reader, max_body_size=max_body_size)
+        body = await _read_chunked_body(
+            reader,
+            max_body_size=max_body_size,
+            max_header_size=max_header_size,
+        )
     elif parsed.body_kind == 'content-length':
         assert parsed.content_length is not None
         body = await _readexactly(reader, parsed.content_length)

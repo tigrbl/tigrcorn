@@ -190,7 +190,7 @@ class HTTP3LifecycleMixin:
             return manager.close_session(session_id, reason=reason)
         return None
 
-    def _assign_session_runtime_id(self, session: HTTP3Session) -> None:
+    def _assign_session_runtime_id(self, session: HTTP3Session) -> bool:
         if session.runtime_id:
             return True
         self._session_sequence += 1

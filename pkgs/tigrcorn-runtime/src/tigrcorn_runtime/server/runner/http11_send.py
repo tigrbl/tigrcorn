@@ -120,8 +120,16 @@ class _TigrCornServerHTTP11SendMixin:
             self.state.metrics.scheduler_task_rejected()
             await self._write_error(writer, 503, b'scheduler overloaded', keep_alive=False)
             return
+        allowlist = self.config.http.connect_allow if self.config.http.connect_policy == 'allowlist' else None
         try:
-            upstream_reader, upstream_writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=self.config.http.read_timeout)
+            upstream_reader, upstream_writer = await asyncio.wait_for(
+                open_connect_connection(host, port, allowlist=allowlist),
+                timeout=self.config.http.read_timeout,
+            )
+        except ConnectNotAllowedError:
+            work_lease.release()
+            await self._write_error(writer, 403, b'connect denied', keep_alive=False)
+            return
         except Exception:
             work_lease.release()
             await self._write_error(writer, 502, b'bad gateway', keep_alive=False)

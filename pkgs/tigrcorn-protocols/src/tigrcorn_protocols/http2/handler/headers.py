@@ -142,8 +142,7 @@ class HTTP2HeadersMixin:
             self._continuation_stream_id = frame.stream_id
             return
         self._continuation_stream_id = None
-        self._finish_headers(state)
-        await self._maybe_dispatch(frame.stream_id)
+        await self._complete_header_block(state)
 
     async def _handle_continuation(self, frame: HTTP2Frame) -> None:
         if frame.stream_id == 0:
@@ -158,8 +157,20 @@ class HTTP2HeadersMixin:
         if state.awaiting_continuation:
             return
         self._continuation_stream_id = None
+        await self._complete_header_block(state)
+
+    async def _complete_header_block(self, state: H2StreamState) -> None:
         self._finish_headers(state)
-        await self._maybe_dispatch(frame.stream_id)
+        if state.trailers_complete and state.request_receive is not None:
+            if (
+                state.expected_content_length is not None
+                and state.received_body_size != state.expected_content_length
+            ):
+                await self._reject_content_length_mismatch(state)
+                return
+            await state.request_receive.finish_body()
+        await self._maybe_dispatch(state.stream_id)
+        self._finalize_stream_if_complete(state.stream_id)
 
     def _finish_headers(self, state: H2StreamState) -> None:
         block = b"".join(state.header_fragments)

@@ -20,6 +20,7 @@ from tigrcorn.observability.metrics import Metrics
 from tigrcorn.protocols.http1.parser import ParsedRequest
 from tigrcorn.server.reloader import PollingReloader
 from tigrcorn.server.supervisor import ServerSupervisor
+from tigrcorn.utils.proxy import ProxyView, resolve_proxy_view
 from tigrcorn.workers.local import LocalWorker
 from tigrcorn.workers.process import ProcessWorker
 from tigrcorn.workers.supervisor import WorkerSupervisor
@@ -108,6 +109,100 @@ class Phase4OperatorSurfaceTests(unittest.TestCase):
         self.assertEqual(scope['root_path'], '/mount')
         self.assertEqual(scope['path'], '/ws')
         self.assertEqual(scope['subprotocols'], ['chat', 'superchat'])
+
+    def test_http_scope_preserves_pre_resolved_proxy_prefix(self):
+        request = ParsedRequest(
+            method='GET',
+            target='/base/edge/admin',
+            path='/base/edge/admin',
+            raw_path=b'/base/edge/admin',
+            query_string=b'',
+            http_version='1.1',
+            headers=[
+                (b'x-forwarded-for', b'198.51.100.10'),
+                (b'x-forwarded-proto', b'https'),
+                (b'x-forwarded-prefix', b'/edge'),
+            ],
+            body=b'',
+            keep_alive=True,
+            expect_continue=False,
+            websocket_upgrade=False,
+        )
+        proxy = ProxyConfig(proxy_headers=True, forwarded_allow_ips=['127.0.0.1'])
+        proxy_view = resolve_proxy_view(
+            request.headers,
+            client=('127.0.0.1', 50002),
+            server=('127.0.0.1', 8000),
+            scheme='http',
+            root_path='/base',
+            enabled=True,
+            forwarded_allow_ips=('127.0.0.1',),
+        )
+        scope = build_http_scope(
+            request,
+            client=proxy_view.client,
+            server=proxy_view.server,
+            scheme=proxy_view.scheme,
+            root_path='/base',
+            proxy=proxy,
+            proxy_view=proxy_view,
+        )
+        self.assertEqual(scope['client'], ('198.51.100.10', 50002))
+        self.assertEqual(scope['scheme'], 'https')
+        self.assertEqual(scope['root_path'], '/base/edge')
+        self.assertEqual(scope['path'], '/admin')
+        self.assertEqual(scope['raw_path'], b'/admin')
+
+    def test_websocket_scope_preserves_pre_resolved_proxy_prefix(self):
+        request = ParsedRequest(
+            method='GET',
+            target='/base/edge/ws',
+            path='/base/edge/ws',
+            raw_path=b'/base/edge/ws',
+            query_string=b'',
+            http_version='1.1',
+            headers=[
+                (b'x-forwarded-for', b'198.51.100.11'),
+                (b'x-forwarded-proto', b'https'),
+                (b'x-forwarded-prefix', b'/edge'),
+                (b'sec-websocket-protocol', b'chat'),
+            ],
+            body=b'',
+            keep_alive=True,
+            expect_continue=False,
+            websocket_upgrade=True,
+        )
+        proxy = ProxyConfig(proxy_headers=True, forwarded_allow_ips=['127.0.0.1'])
+        proxy_view = resolve_proxy_view(
+            request.headers,
+            client=('127.0.0.1', 50003),
+            server=('127.0.0.1', 8000),
+            scheme='http',
+            root_path='/base',
+            enabled=True,
+            forwarded_allow_ips=('127.0.0.1',),
+        )
+        websocket_proxy_view = ProxyView(
+            client=proxy_view.client,
+            server=proxy_view.server,
+            scheme='wss',
+            root_path=proxy_view.root_path,
+        )
+        scope = build_websocket_scope(
+            request,
+            client=websocket_proxy_view.client,
+            server=websocket_proxy_view.server,
+            scheme='wss',
+            root_path='/base',
+            proxy=proxy,
+            proxy_view=websocket_proxy_view,
+        )
+        self.assertEqual(scope['client'], ('198.51.100.11', 50003))
+        self.assertEqual(scope['scheme'], 'wss')
+        self.assertEqual(scope['root_path'], '/base/edge')
+        self.assertEqual(scope['path'], '/ws')
+        self.assertEqual(scope['raw_path'], b'/ws')
+        self.assertEqual(scope['subprotocols'], ['chat'])
 
     def test_metrics_snapshot_and_exporters(self):
         metrics = Metrics()

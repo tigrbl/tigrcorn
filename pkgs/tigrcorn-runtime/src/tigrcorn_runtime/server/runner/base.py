@@ -40,7 +40,8 @@ class _TigrCornServerBase:
         self._quic_operational_security: dict[str, QuicOperationalSecurityRuntime] = {}
         self._quic_congestion_controls: dict[int, Any] = {}
         self._webtransport_governance = WebTransportGovernanceManager(
-            default_webtransport_budget_policy()
+            default_webtransport_budget_policy(),
+            max_closed_sessions=config.inventory.max_closed_sessions,
         )
         self._should_exit = asyncio.Event()
         self._started = False

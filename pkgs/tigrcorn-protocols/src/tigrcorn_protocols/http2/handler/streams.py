@@ -112,9 +112,31 @@ class HTTP2StreamsMixin:
             kind="http-request",
             metadata={"method": request.method, "path": request.path},
         )
-        task = asyncio.create_task(
-            self._run_stream(stream_id), name=f"tigrcorn-h2-stream-{stream_id}"
-        )
+        task_name = f"tigrcorn-h2-stream-{stream_id}"
+        try:
+            task = self._spawn_protocol_task(
+                self._run_stream(stream_id),
+                owner=f"http2-stream:{stream_id}",
+                name=task_name,
+            )
+        except RuntimeError:
+            if self.metrics is not None:
+                self.metrics.scheduler_task_rejected()
+            await self._send_response(
+                stream_id,
+                503,
+                [(b"content-type", b"text/plain")],
+                b"scheduler overloaded",
+            )
+            self.access_logger.log_http(
+                self.client, request.method, request.path, 503, "HTTP/2"
+            )
+            self._close_inventory_session(stream_id, reason="scheduler-overloaded")
+            self._release_stream_work_lease(stream_id)
+            self._cancel_stream(stream_id)
+            self.streams.close(stream_id)
+            self._maybe_finish_after_goaway()
+            return
         self.stream_tasks[stream_id] = task
 
     async def _reject_oversized_body(self, state: H2StreamState) -> None:
@@ -129,6 +151,19 @@ class HTTP2StreamsMixin:
         elif not state.end_stream_received:
             await self._write_raw(serialize_rst_stream(stream_id, H2_NO_ERROR))
         self._close_inventory_session(stream_id, reason="request-body-too-large")
+        self.streams.close(stream_id)
+        await self._maybe_replenish_receive_credit(stream_id, state.unconsumed_body_size)
+        self._maybe_finish_after_goaway()
+
+    async def _reject_content_length_mismatch(self, state: H2StreamState) -> None:
+        stream_id = state.stream_id
+        state.request_body_rejected = True
+        if state.request_receive is not None:
+            await state.request_receive.disconnect()
+        await self._write_raw(serialize_rst_stream(stream_id, H2_PROTOCOL_ERROR))
+        state.mark_reset_sent()
+        self._close_inventory_session(stream_id, reason="content-length-mismatch")
+        self._cancel_stream(stream_id)
         self.streams.close(stream_id)
         await self._maybe_replenish_receive_credit(stream_id, state.unconsumed_body_size)
         self._maybe_finish_after_goaway()
@@ -252,7 +287,11 @@ class HTTP2StreamsMixin:
         self.waiters.pop(stream_id, None)
 
     async def _shutdown_streams(self) -> None:
-        for stream_id in list(self.stream_admission_leases):
+        # Rejections can fail while writing a response before a task exists.
+        for stream_id in list(self.stream_work_leases):
+            if stream_id not in self.stream_tasks:
+                self._release_stream_work_lease(stream_id)
+        for stream_id in set(self.stream_admission_leases) | set(self.session_admission_leases):
             self._release_admission(stream_id)
         for state in list(self.streams.streams.values()):
             if state.websocket_session is not None:
@@ -268,6 +307,7 @@ class HTTP2StreamsMixin:
             with suppress(asyncio.CancelledError):
                 await task
             self.stream_tasks.pop(stream_id, None)
+            self._release_stream_work_lease(stream_id)
             self._close_inventory_session(stream_id, reason="shutdown")
         if not self.state.local_goaway_sent:
             self.state.local_goaway_sent = True

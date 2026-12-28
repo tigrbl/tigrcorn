@@ -65,6 +65,59 @@ class HTTP1RFC9112ParserTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(UnsupportedFeature):
             await read_http11_request_head(PrebufferedReader(reader))
 
+    async def test_content_length_rejects_noncanonical_integer_forms(self):
+        for value in (b'+5', b'1_0', b'-0', b''):
+            with self.subTest(value=value):
+                reader = asyncio.StreamReader()
+                reader.feed_data(
+                    b'POST /upload HTTP/1.1\r\n'
+                    b'Host: example.com\r\n'
+                    b'Content-Length: ' + value + b'\r\n\r\n'
+                )
+                reader.feed_eof()
+                with self.assertRaisesRegex(ProtocolError, 'invalid Content-Length header'):
+                    await read_http11_request_head(PrebufferedReader(reader))
+
+    async def test_content_length_rejects_pre_colon_whitespace(self):
+        for whitespace in (b' ', b'\t'):
+            with self.subTest(whitespace=whitespace):
+                reader = asyncio.StreamReader()
+                reader.feed_data(
+                    b'POST /upload HTTP/1.1\r\n'
+                    b'Host: example.com\r\n'
+                    b'Content-Length' + whitespace + b': 5\r\n\r\n'
+                )
+                reader.feed_eof()
+                with self.assertRaisesRegex(ProtocolError, 'invalid header field name'):
+                    await read_http11_request_head(PrebufferedReader(reader))
+
+    async def test_content_length_rejects_non_ows_whitespace(self):
+        for value in (b'\v5', b'5\f'):
+            with self.subTest(value=value):
+                reader = asyncio.StreamReader()
+                reader.feed_data(
+                    b'POST /upload HTTP/1.1\r\n'
+                    b'Host: example.com\r\n'
+                    b'Content-Length: ' + value + b'\r\n\r\n'
+                )
+                reader.feed_eof()
+                with self.assertRaisesRegex(ProtocolError, 'invalid header field value'):
+                    await read_http11_request_head(PrebufferedReader(reader))
+
+    async def test_content_length_accepts_digits_with_value_ows(self):
+        reader = asyncio.StreamReader()
+        reader.feed_data(
+            b'POST /upload HTTP/1.1\r\n'
+            b'Host: example.com\r\n'
+            b'Content-Length:\t005 \t\r\n\r\n'
+        )
+        reader.feed_eof()
+        request = await read_http11_request_head(PrebufferedReader(reader))
+        self.assertIsNotNone(request)
+        assert request is not None
+        self.assertEqual(request.content_length, 5)
+        self.assertEqual(request.body_kind, 'content-length')
+
 
 class HTTP1RFC9112ServerTests(unittest.IsolatedAsyncioTestCase):
     async def test_expect_continue_sent_on_first_receive(self):

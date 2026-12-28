@@ -107,6 +107,12 @@ class _HTTP3WebTransportSession(_HTTP3WebTransportSessionDelivery):
         self.client_stream_flush_tasks: dict[str, asyncio.Task[None]] = {}
         self._send_lock = asyncio.Lock()
 
+    def _spawn_task(self, coro, *, owner: str, name: str):
+        spawn = getattr(self.handler, "_spawn_protocol_task", None)
+        if spawn is None:
+            return asyncio.create_task(coro, name=name)
+        return spawn(coro, owner=owner, name=name)
+
     def _trace_session_fields(self) -> dict[str, object]:
         trace_fields = getattr(self.handler, "_trace_session_fields", None)
         if trace_fields is None:
@@ -126,7 +132,7 @@ class _HTTP3WebTransportSession(_HTTP3WebTransportSessionDelivery):
             transport_session_id=self.session_id,
             http_stream_id=self.stream_id,
         )
-    async def start(self) -> None:
+    async def start(self) -> bool:
         identity = self.identity_extensions()
         scope = {
             "type": "webtransport",
@@ -177,10 +183,15 @@ class _HTTP3WebTransportSession(_HTTP3WebTransportSessionDelivery):
             path=self.request.path,
         )
         await self.receive.put({"type": "webtransport.connect", "session_id": self.session_id})
-        self.task = asyncio.create_task(
-            self._start_webtransport_app(scope),
-            name=f"tigrcorn-h3-webtransport-{self.stream_id}",
-        )
+        try:
+            self.task = self._spawn_task(
+                self._start_webtransport_app(scope),
+                owner=f"http3-webtransport:{self.stream_id}",
+                name=f"tigrcorn-h3-webtransport-{self.stream_id}",
+            )
+        except RuntimeError:
+            return False
+        return True
 
     async def _start_webtransport_app(self, scope: dict) -> None:
         try:

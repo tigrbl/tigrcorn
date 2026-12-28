@@ -21,6 +21,7 @@ from tigrcorn_protocols.http2.codec import (
     H2_CANCEL,
     H2_CONNECT_ERROR,
     H2_NO_ERROR,
+    H2_PROTOCOL_ERROR,
     FLAG_ACK,
     FLAG_END_HEADERS,
     FLAG_END_STREAM,
@@ -63,7 +64,14 @@ from tigrcorn_protocols.http2.hpack import HPACKDecoder, HPACKEncoder
 from tigrcorn_protocols.http2.state import H2ConnectionState, H2StreamLifecycle, H2StreamState
 from tigrcorn_protocols.scheduler.runtime import ProductionScheduler, WorkLease
 from tigrcorn_protocols.http2.streams import H2StreamRegistry
-from tigrcorn_protocols.connect import close_tcp_writer, half_close_tcp_writer, is_connect_allowed, parse_connect_authority
+from tigrcorn_protocols.connect import (
+    ConnectNotAllowedError,
+    close_tcp_writer,
+    half_close_tcp_writer,
+    is_connect_allowed,
+    open_connect_connection,
+    parse_connect_authority,
+)
 from tigrcorn_protocols.http2.websocket import H2WebSocketSession
 from tigrcorn_protocols.sessions import RuntimeConnectionInventory
 from tigrcorn_core.types import ASGIApp

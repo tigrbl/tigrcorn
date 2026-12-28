@@ -9,6 +9,7 @@ from tools.cert import release_auto
 from tools import create_release_promotion_checkpoint as release_promotion
 
 ROOT = Path(__file__).resolve().parents[1]
+COBYCLOUD_ACTIONS_SHA = "0d4599186861a2e4205ac655e5a06de3cd35dc2c"
 
 
 def _text(path: str) -> str:
@@ -66,10 +67,17 @@ def test_publish_all_packages_workflow_uses_tokens_choices_and_pinned_actions():
     assert 'Check out prepared release commit' in workflow
     assert 'draft: ${{ github.event_name == \'workflow_dispatch\' && needs.prepare-release.outputs.prerelease == \'true\' }}' in workflow
     assert 'publish-mode: trusted' in workflow
-    assert 'cobycloud/actions/actions/pypi-publish@main' in workflow
-    assert 'cobycloud/actions/actions/npm-publish@main' in workflow
+    cobycloud_actions = [
+        line.strip()
+        for line in workflow.splitlines()
+        if line.strip().startswith('uses: cobycloud/actions/')
+    ]
+    assert cobycloud_actions
+    assert all(action.endswith(f'@{COBYCLOUD_ACTIONS_SHA}') for action in cobycloud_actions)
+    assert f'cobycloud/actions/actions/pypi-publish@{COBYCLOUD_ACTIONS_SHA}' in workflow
+    assert f'cobycloud/actions/actions/npm-publish@{COBYCLOUD_ACTIONS_SHA}' in workflow
     assert 'actions/attest@a1948c3f048ba23858d222213b7c278aabede763' in workflow
-    assert 'cobycloud/actions/actions/github-release@main' in workflow
+    assert f'cobycloud/actions/actions/github-release@{COBYCLOUD_ACTIONS_SHA}' in workflow
     assert 'actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b' not in workflow
     assert 'download-artifact' in workflow
     assert 'repository-url: https://upload.pypi.org/legacy/' in workflow

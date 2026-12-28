@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections import deque
+
 from .imports import *
 from .admission import HTTP3AdmissionMixin
 from .connect import HTTP3ConnectMixin
@@ -33,6 +35,7 @@ class HTTP3DatagramHandler(
     HTTP3LifecycleMixin,
 ):
     _EARLY_DATA_TICKET_SIZE = 4096
+    _WEBTRANSPORT_TRACE_CAPACITY = 1024
     _WEBTRANSPORT_BIDI_STREAM_SIGNAL = H3_FRAME_WEBTRANSPORT_STREAM
     _WEBTRANSPORT_UNIDI_STREAM_SIGNAL = H3_STREAM_TYPE_WEBTRANSPORT
 
@@ -66,9 +69,20 @@ class HTTP3DatagramHandler(
         self.congestion_controller_options = dict(congestion_controller_options or {})
         self.sessions: dict[tuple[str, int], HTTP3Session] = {}
         self.sessions_by_local_cid: dict[bytes, HTTP3Session] = {}
+        self.sessions_by_local_cid_length: list[dict[bytes, HTTP3Session]] = [
+            {} for _ in range(self._MAX_CONNECTION_ID_LENGTH + 1)
+        ]
         self._session_sequence = 0
         self._lock = PriorityLock()
-        self.webtransport_trace: list[dict[str, object]] = []
+        self.webtransport_trace: deque[dict[str, object]] = deque(
+            maxlen=self._WEBTRANSPORT_TRACE_CAPACITY
+        )
+
+    def _spawn_protocol_task(self, coro, *, owner: str, name: str):
+        scheduler = getattr(self, "scheduler", None)
+        if scheduler is None:
+            return asyncio.create_task(coro, name=name)
+        return scheduler.spawn_tracked(coro, owner=owner, name=name)
 
 
 __all__ = ["HTTP3DatagramHandler", "HTTP3Session"]

@@ -97,6 +97,9 @@ class QuicSessionTicket:
         )
 
 
+_MAX_REPLAY_CACHE_ENTRIES = 65_536
 _REPLAY_CACHE: dict[bytes, int] = {}
+_REPLAY_CACHE_EXPIRATIONS: list[tuple[int, bytes]] = []
+_REPLAY_CACHE_LOCK = Lock()
 
 __all__ = [name for name in globals() if not name.startswith('__')]

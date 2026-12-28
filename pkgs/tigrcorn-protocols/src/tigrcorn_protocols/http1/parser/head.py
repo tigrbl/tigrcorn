@@ -79,18 +79,18 @@ def _parse_request_head_bytes(head: bytes) -> ParsedRequestHead | None:
             key, value = raw_line.split(b':', 1)
         except ValueError as exc:
             raise ProtocolError('malformed header line') from exc
-        key = key.strip().lower()
-        value = value.strip()
         _validate_header_name(key)
+        key = key.lower()
+        value = value.strip(b' \t')
         _validate_header_value(value)
         headers.append((key, value))
         if key == b'content-length':
+            if not value or any(byte < 0x30 or byte > 0x39 for byte in value):
+                raise ProtocolError('invalid Content-Length header')
             try:
-                new_len = int(value.decode('ascii'))
+                new_len = int(value)
             except ValueError as exc:
                 raise ProtocolError('invalid Content-Length header') from exc
-            if new_len < 0:
-                raise ProtocolError('invalid Content-Length header')
             if content_length is None:
                 content_length = new_len
             elif content_length != new_len:

@@ -7,6 +7,12 @@ class HTTP3AdmissionMixin:
     def _admission(self):
         return getattr(self.scheduler, "admission", None)
 
+    def _admit_scheduler_connection(self, session):
+        if self.scheduler is None or session.scheduler_connection_lease is not None:
+            return True
+        session.scheduler_connection_lease = self.scheduler.acquire_connection()
+        return session.scheduler_connection_lease is not None
+
     def _admit_h3_connection(self, session):
         admission = self._admission()
         if admission is None or session.admission_connection is not None:

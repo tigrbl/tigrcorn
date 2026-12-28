@@ -240,6 +240,7 @@ class QuicConnectionSendMixin(QuicConnectionSendMixinEncoding):
 
     def path_challenge(self, data: bytes) -> bytes:
         self.path_challenges.add(data)
+        self._path_challenge_paths[data] = self._active_path_key
         return self._encode_short([QuicPathChallengeFrame(data=data)])
 
     def path_response(self, data: bytes) -> bytes:

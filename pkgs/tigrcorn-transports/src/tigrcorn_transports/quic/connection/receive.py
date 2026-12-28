@@ -41,9 +41,9 @@ class QuicConnectionReceiveMixin:
                     raise ProtocolError('Retry token original destination connection id mismatch')
                 if self._retry_source_connection_id is not None and token_info.retry_source_connection_id not in {b'', self._retry_source_connection_id}:
                     raise ProtocolError('Retry token source connection id mismatch')
-                self.address_validated = True
+                self._mark_path_validated(addr)
             elif token_info.purpose == _TOKEN_PURPOSE_NEW_TOKEN:
-                self.address_validated = True
+                self._mark_path_validated(addr)
             else:
                 raise ProtocolError('unknown QUIC token purpose')
             return None
@@ -52,6 +52,9 @@ class QuicConnectionReceiveMixin:
             # Retry reaches it. Keep one Retry connection identity for the
             # lifetime of this connection; rotating the Retry SCID here makes
             # a token from an earlier, valid Retry fail the source-CID check.
+            if self._path_addr is None and addr is not None:
+                self._path_addr = addr
+                self._activate_path(self._path_key_for_addr(addr))
             retry = self.build_retry(
                 packet,
                 client_addr=addr,
@@ -95,6 +98,9 @@ class QuicConnectionReceiveMixin:
 
         if isinstance(peek, QuicLongHeaderPacket) and peek.version not in self.supported_versions:
             if not self.is_client and peek.packet_type in {QuicLongHeaderType.INITIAL, QuicLongHeaderType.ZERO_RTT}:
+                if self._path_addr is None and addr is not None:
+                    self._path_addr = addr
+                    self._activate_path(self._path_key_for_addr(addr))
                 version_negotiation = self.build_version_negotiation(
                     destination_connection_id=peek.source_connection_id,
                     source_connection_id=peek.destination_connection_id,
@@ -130,6 +136,17 @@ class QuicConnectionReceiveMixin:
             self.state = 'closed'
             return [QuicEvent(kind='stateless_reset', detail=packet)]
 
+        if not self._mark_received(packet_space, packet_number):
+            return []
+        try:
+            path_event = self._observe_path(addr)
+        except ProtocolError as exc:
+            self.state = 'closing'
+            self._pending_handshake_datagrams.append(
+                self.close(error_code=TRANSPORT_ERROR_PROTOCOL_VIOLATION, reason=str(exc))
+            )
+            return [QuicEvent(kind='close', detail=QuicConnectionCloseFrame(error_code=TRANSPORT_ERROR_PROTOCOL_VIOLATION, reason=str(exc)))]
+
         if isinstance(packet, QuicLongHeaderPacket):
             if self.is_client and packet.source_connection_id and self._first_server_source_connection_id is None:
                 self._first_server_source_connection_id = packet.source_connection_id
@@ -140,9 +157,9 @@ class QuicConnectionReceiveMixin:
                 self.local_cid = packet.destination_connection_id or self.local_cid
                 if self.handshake_driver is not None:
                     self._update_local_transport_parameters()
-        if not self._mark_received(packet_space, packet_number):
-            return []
         events: list[QuicEvent] = [QuicEvent(kind='packet', packet_number=packet_number, packet_space=packet_space, detail=packet)]
+        if path_event is not None:
+            events.append(path_event)
         ack_eliciting_received = False
         offset = 0
         while offset < len(plaintext):
@@ -192,7 +209,7 @@ class QuicConnectionReceiveMixin:
                         if first:
                             self._pending_handshake_datagrams.insert(0, first)
                     if self.handshake_driver.complete:
-                        self.address_validated = True
+                        self._mark_path_validated(addr)
                         self.recovery.discard_space(PACKET_SPACE_INITIAL)
                         if not self.is_client and not self._handshake_done_sent:
                             self.recovery.discard_space(PACKET_SPACE_HANDSHAKE)
@@ -254,20 +271,24 @@ class QuicConnectionReceiveMixin:
                 continue
             if isinstance(frame, QuicPathChallengeFrame):
                 ack_eliciting_received = True
-                self._pending_handshake_datagrams.append(self.path_response(frame.data))
+                self._queue_scheduled_spec(
+                    packet_space=PACKET_SPACE_APPLICATION,
+                    frames=[QuicPathResponseFrame(data=frame.data)],
+                    path_key=self._path_key_for_addr(addr),
+                )
                 events.append(QuicEvent(kind='path_challenge', data=frame.data, packet_space=packet_space, detail=frame))
                 continue
             if isinstance(frame, QuicPathResponseFrame):
                 ack_eliciting_received = True
-                if frame.data in self.path_challenges:
-                    self.address_validated = True
-                    self.path_challenges.discard(frame.data)
                 events.append(QuicEvent(kind='path_response', data=frame.data, packet_space=packet_space, detail=frame))
+                validation_event = self._validate_path_response(frame.data, addr=addr)
+                if validation_event is not None:
+                    events.append(validation_event)
                 continue
             if isinstance(frame, QuicHandshakeDoneFrame):
                 ack_eliciting_received = True
                 self.state = 'established'
-                self.address_validated = True
+                self._mark_path_validated(addr)
                 self.recovery.discard_space(PACKET_SPACE_HANDSHAKE)
                 events.append(QuicEvent(kind='handshake_done', packet_space=packet_space, detail=frame))
                 continue
@@ -340,14 +361,6 @@ class QuicConnectionReceiveMixin:
     def receive_datagram(self, data: bytes, *, addr: tuple[str, int] | None = None) -> list[QuicEvent]:
         self.bytes_received += len(data)
         try:
-            path_event = self._observe_path(addr)
-        except ProtocolError as exc:
-            self.state = 'closing'
-            self._pending_handshake_datagrams.append(
-                self.close(error_code=TRANSPORT_ERROR_PROTOCOL_VIOLATION, reason=str(exc))
-            )
-            return [QuicEvent(kind='close', detail=QuicConnectionCloseFrame(error_code=TRANSPORT_ERROR_PROTOCOL_VIOLATION, reason=str(exc)))]
-        try:
             packets = split_coalesced_packets(data, destination_connection_id_length=max(len(self.local_cid), 1))
         except ProtocolError:
             stateless_reset = self._maybe_stateless_reset(data)
@@ -356,10 +369,10 @@ class QuicConnectionReceiveMixin:
                 return [QuicEvent(kind='stateless_reset', detail=stateless_reset)]
             return [QuicEvent(kind='integrity_error')]
         events: list[QuicEvent] = []
-        if path_event is not None:
-            events.append(path_event)
         for packet in packets:
             events.extend(self._receive_single_packet(packet, addr=addr))
+        if any(event.kind != 'integrity_error' for event in events):
+            self._path_state(self._path_key_for_addr(addr)).bytes_received += len(data)
         if events:
             self._run_loss_detection()
         return events

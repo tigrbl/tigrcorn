@@ -5,10 +5,13 @@ from collections.abc import Awaitable, Callable
 
 from tigrcorn_asgi.events.http import http_disconnect, http_request, http_request_trailers
 from tigrcorn_asgi.events.lifespan import lifespan_shutdown, lifespan_startup
+from tigrcorn_core.constants import DEFAULT_READ_TIMEOUT, DEFAULT_MAX_HEADER_SIZE
 from tigrcorn_core.errors import ProtocolError, RequestBodyTooLarge
 from tigrcorn_core.http_header_validation import _validate_header_name, _validate_header_value
 from tigrcorn_core.types import Message, StreamReaderLike
 
+
+DEFAULT_MAX_TRAILER_FIELDS = 256
 
 
 FORBIDDEN_REQUEST_TRAILER_NAMES = {
@@ -115,6 +118,12 @@ class HTTP2QueuedRequestReceive(_ResponseLifetime):
         if not self._body_complete:
             await self.put_body(b'', more_body=False)
 
+    async def disconnect(self) -> None:
+        if self._disconnected:
+            return
+        self._disconnected = True
+        await self._queue.put(http_disconnect())
+
     async def put_trailers(self, trailers: list[tuple[bytes, bytes]]) -> None:
         self._trailers = apply_request_trailer_policy(trailers, 'pass')
 
@@ -133,6 +142,10 @@ class HTTP2QueuedRequestReceive(_ResponseLifetime):
         return await self._after_body()
 
 
+class RequestBodyTimeout(asyncio.TimeoutError):
+    """HTTP/1 request body exceeded its read deadline."""
+
+
 class HTTPStreamingRequestReceive(_ResponseLifetime):
     """Reader-backed HTTP/1.1 request body exposed incrementally as ASGI events."""
 
@@ -146,16 +159,27 @@ class HTTPStreamingRequestReceive(_ResponseLifetime):
         expect_continue: bool = False,
         on_expect_continue: Callable[[], Awaitable[None]] | None = None,
         max_chunk_size: int = 65_536,
+        max_header_size: int = DEFAULT_MAX_HEADER_SIZE,
+        max_trailer_fields: int = DEFAULT_MAX_TRAILER_FIELDS,
         trailer_policy: str = 'pass',
+        read_timeout: float = DEFAULT_READ_TIMEOUT,
     ) -> None:
         if content_length is not None and content_length < 0:
             raise ValueError('content_length must be non-negative')
+        if read_timeout <= 0:
+            raise ValueError('read_timeout must be positive')
+        if max_header_size <= 0:
+            raise ValueError('max_header_size must be positive')
+        if max_trailer_fields < 0:
+            raise ValueError('max_trailer_fields must be non-negative')
         self._reader = reader
         self._remaining = content_length
         self._chunked = chunked
         self._chunk_left = 0
         self._max_body_size = max_body_size
         self._max_chunk_size = max_chunk_size
+        self._max_header_size = max_header_size
+        self._max_trailer_fields = max_trailer_fields
         self._expect_continue = expect_continue
         self._on_expect_continue = on_expect_continue
         self._continue_sent = False
@@ -167,6 +191,8 @@ class HTTPStreamingRequestReceive(_ResponseLifetime):
         self._trailers_sent = False
         self.trailer_policy = trailer_policy
         self.trailers: list[tuple[bytes, bytes]] = []
+        self._read_timeout = read_timeout
+        self._read_deadline: float | None = None
 
     async def __call__(self) -> Message:
         if self.body_too_large:
@@ -211,32 +237,68 @@ class HTTPStreamingRequestReceive(_ResponseLifetime):
             self._continue_sent = True
             await self._on_expect_continue()
 
-    async def _read_line(self) -> bytes:
+    async def _read_line_fallback(self) -> bytes:
+        line = bytearray()
+        while len(line) <= self._max_header_size:
+            line.extend(await self._readexactly(1))
+            if line.endswith(b'\r\n'):
+                return bytes(line)
+        raise asyncio.LimitOverrunError(
+            'HTTP/1.1 chunk metadata line exceeds configured max_header_size',
+            consumed=len(line),
+        )
+
+    async def _read_line(self, description: str) -> bytes:
         try:
-            return await self._reader.readuntil(b'\r\n')
+            limited_readuntil = getattr(self._reader, 'readuntil_limited', None)
+            if callable(limited_readuntil):
+                line = await self._wait_for_read(limited_readuntil(b'\r\n', limit=self._max_header_size))
+            else:
+                line = await self._wait_for_read(self._read_line_fallback())
         except asyncio.IncompleteReadError as exc:
             raise ProtocolError('unexpected EOF while reading HTTP/1.1 body') from exc
+        except asyncio.LimitOverrunError as exc:
+            raise ProtocolError(f'{description} exceeds configured max_header_size') from exc
+        if len(line) > self._max_header_size:
+            raise ProtocolError(f'{description} exceeds configured max_header_size')
+        return line
 
     async def _read_some(self, amount: int) -> bytes:
         read = getattr(self._reader, "read", None)
-        data = await read(amount) if read else await self._readexactly(amount)
+        data = await self._wait_for_read(read(amount)) if read else await self._readexactly(amount)
         if not data:
             raise ProtocolError("unexpected EOF while reading HTTP/1.1 body")
         return data
 
     async def _readexactly(self, amount: int) -> bytes:
         try:
-            return await self._reader.readexactly(amount)
+            return await self._wait_for_read(self._reader.readexactly(amount))
         except asyncio.IncompleteReadError as exc:
             raise ProtocolError('unexpected EOF while reading HTTP/1.1 body') from exc
 
+    async def _wait_for_read(self, awaitable: Awaitable[bytes]) -> bytes:
+        loop = asyncio.get_running_loop()
+        if self._read_deadline is None:
+            self._read_deadline = loop.time() + self._read_timeout
+        remaining = self._read_deadline - loop.time()
+        try:
+            return await asyncio.wait_for(awaitable, timeout=remaining)
+        except asyncio.TimeoutError as exc:
+            raise RequestBodyTimeout("request body read deadline exceeded") from exc
+
     async def _consume_trailers(self) -> None:
         trailers: list[tuple[bytes, bytes]] = []
+        trailer_size = 0
         while True:
-            trailer = await self._read_line()
+            trailer = await self._read_line('chunk trailer line')
             if trailer == b'\r\n':
                 self.trailers = apply_request_trailer_policy(trailers, self.trailer_policy)
                 return
+            trailer_size += len(trailer)
+            if trailer_size > self._max_header_size:
+                raise ProtocolError('chunk trailers exceed configured max_header_size')
+            if len(trailers) >= self._max_trailer_fields:
+                raise ProtocolError('too many chunk trailer fields')
             if trailer[:1] in {b' ', b'\t'}:
                 raise ProtocolError('obsolete line folding is not supported')
             if b':' not in trailer[:-2]:
@@ -251,7 +313,7 @@ class HTTPStreamingRequestReceive(_ResponseLifetime):
     async def _next_chunked_event(self) -> Message:
         if self._chunk_left:
             return await self._read_slice()
-        line = await self._read_line()
+        line = await self._read_line('chunk size line')
         size_token = line[:-2].split(b';', 1)[0].strip()
         try:
             size = int(size_token, 16)

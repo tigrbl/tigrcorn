@@ -172,6 +172,9 @@ class _PathRuntime:
     addr: tuple[str, int] | None
     recovery: QuicLossRecovery
     max_udp_payload_size: int
+    validated: bool = False
+    bytes_received: int = 0
+    bytes_sent: int = 0
 
 
 @dataclass(slots=True)

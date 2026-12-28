@@ -16,7 +16,14 @@ from tigrcorn_core.errors import ProtocolError
 from tigrcorn_observability.logging import AccessLogger
 from tigrcorn_observability.metrics import Metrics
 from tigrcorn_security.tls import build_server_ssl_context
-from tigrcorn_protocols.connect import close_tcp_writer, half_close_tcp_writer, is_connect_allowed, parse_connect_authority
+from tigrcorn_protocols.connect import (
+    ConnectNotAllowedError,
+    close_tcp_writer,
+    half_close_tcp_writer,
+    is_connect_allowed,
+    open_connect_connection,
+    parse_connect_authority,
+)
 from tigrcorn_protocols.custom.adapters import adapt_scope
 from tigrcorn_protocols.http1.parser import ParsedRequest
 from tigrcorn_http.alt_svc import configured_alt_svc_values

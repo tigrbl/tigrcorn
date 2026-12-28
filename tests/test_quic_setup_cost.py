@@ -11,6 +11,36 @@ from tigrcorn_transports.quic.connection.imports import (
 )
 
 
+def test_default_secret_is_random_and_not_derived_from_the_cid():
+    first = QuicConnection(local_cid=b"wire-cid")
+    second = QuicConnection(local_cid=b"wire-cid")
+    assert len(first.secret) == len(second.secret) == 32
+    assert first.secret != second.secret
+
+
+@pytest.mark.parametrize("empty_secret", [b"", bytearray(), memoryview(b"")])
+def test_empty_secret_is_rejected(empty_secret):
+    with pytest.raises(ValueError, match="must not be empty"):
+        QuicConnection(secret=empty_secret)
+
+
+def test_explicit_secret_preserves_peer_keys_with_separate_security_domains():
+    client = QuicConnection(is_client=True, secret=b"shared", local_cid=b"client")
+    server = QuicConnection(is_client=False, secret=b"shared", local_cid=b"server")
+    client_domains = {
+        client._token_secret,
+        client._stateless_reset_secret,
+        client._non_tls_traffic_secret,
+    }
+    assert len(client_domains) == 3
+    assert client._token_secret == server._token_secret
+    assert client._stateless_reset_secret == server._stateless_reset_secret
+    assert client._non_tls_traffic_secret == server._non_tls_traffic_secret
+    assert client._stateless_reset_token(b"connection-id") == server._stateless_reset_token(b"connection-id")
+    assert client.client_1rtt_keys == server.client_1rtt_keys
+    assert client.server_1rtt_keys == server.server_1rtt_keys
+
+
 def test_initial_material_is_local_and_follows_destination():
     first = QuicConnection(is_client=True)
     second = QuicConnection(is_client=True)

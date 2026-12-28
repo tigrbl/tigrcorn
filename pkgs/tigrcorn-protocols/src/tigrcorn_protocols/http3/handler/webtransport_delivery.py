@@ -69,10 +69,18 @@ class _HTTP3WebTransportSessionDelivery:
         if stream_id in self.client_stream_flush_tasks:
             return
         delay_ms = self._client_stream_max_delay_ms()
-        self.client_stream_flush_tasks[stream_id] = asyncio.create_task(
-            self._flush_client_stream_after_delay(stream_id, delay_ms),
-            name=f"tigrcorn-webtransport-flush-{self.session_id}-{stream_id}",
-        )
+        try:
+            self.client_stream_flush_tasks[stream_id] = (
+                self._spawn_task(
+                    self._flush_client_stream_after_delay(stream_id, delay_ms),
+                    owner=f"webtransport-flush:{self.session_id}:{stream_id}",
+                    name=f"tigrcorn-webtransport-flush-{self.session_id}-{stream_id}",
+                )
+            )
+        except RuntimeError:
+            metrics = getattr(self.handler, "metrics", None)
+            if metrics is not None:
+                metrics.scheduler_task_rejected()
 
     async def _flush_client_stream_after_delay(
         self, stream_id: str, delay_ms: int

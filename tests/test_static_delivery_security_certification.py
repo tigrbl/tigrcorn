@@ -6,6 +6,7 @@ import os
 import pytest
 
 from tigrcorn.static import (
+    StaticFilesApp,
     StaticSecurityCertificationError,
     build_static_certification_evidence,
     certify_static_delivery_security,
@@ -83,6 +84,29 @@ def test_static_symlink_escape_rejected(tmp_path) -> None:
             validate_static_resolved_path(root, outside)
         else:
             validate_static_path(root, "/escape.txt")
+
+
+def test_static_precompressed_sidecar_symlink_escape_rejected(tmp_path) -> None:
+    root = tmp_path / "public"
+    root.mkdir()
+    origin = root / "asset.txt"
+    origin.write_text("public", encoding="utf-8")
+    outside = tmp_path / "secret.gz"
+    outside.write_bytes(b"secret")
+    sidecar = root / "asset.txt.gz"
+    try:
+        sidecar.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+
+    app = StaticFilesApp(root)
+    representation = app._select_representation(
+        origin.resolve(),
+        [(b"accept-encoding", b"gzip")],
+    )
+
+    assert representation.path == origin.resolve()
+    assert representation.content_encoding is None
 
 
 def test_static_cache_poisoning_controls() -> None:

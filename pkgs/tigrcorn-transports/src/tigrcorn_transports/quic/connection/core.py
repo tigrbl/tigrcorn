@@ -45,7 +45,16 @@ class QuicConnection(
         self.supported_versions = tuple(dict.fromkeys(tuple(supported_versions or (version,)) + (version,)))
         self.local_cid = generate_connection_id() if local_cid is None else local_cid
         self.remote_cid = generate_connection_id() if (is_client and remote_cid is None) else remote_cid
-        self.secret = secret or derive_secret(self.local_cid, b'tigrcorn-quic')
+        if secret is None:
+            secret = secrets.token_bytes(32)
+        else:
+            secret = bytes(secret)
+            if not secret:
+                raise ValueError('QUIC secret must not be empty')
+        self.secret = secret
+        self._token_secret = derive_secret(self.secret, b'quic-address-token', length=32)
+        self._stateless_reset_secret = derive_secret(self.secret, b'quic-stateless-reset', length=32)
+        self._non_tls_traffic_secret = derive_secret(self.secret, b'quic-non-tls-traffic', length=32)
         self.configured_max_datagram_size = max(int(max_datagram_size), _MIN_INITIAL_DATAGRAM_SIZE)
         self.peer_max_udp_payload_size: int | None = None
         # Backward-compatible alias for the currently effective QUIC UDP send ceiling.
@@ -99,6 +108,7 @@ class QuicConnection(
                     clock=self._congestion_clock,
                 ),
                 max_udp_payload_size=self.configured_max_datagram_size,
+                validated=is_client,
             )
         }
         self._active_path_key: Any = _DEFAULT_PATH_KEY
@@ -108,6 +118,7 @@ class QuicConnection(
         self._wire_datagram_packets: dict[bytes, list[tuple[str, int]]] = {}
         self._scheduled_specs: list[_ScheduledFrameSpec] = []
         self.path_challenges: set[bytes] = set()
+        self._path_challenge_paths: dict[bytes, Any] = {}
         self.retire_connection_ids: list[int] = []
         self.handshake_driver: QuicTlsHandshakeDriver | None = None
         self._pending_handshake_datagrams: list[bytes] = []
@@ -124,7 +135,6 @@ class QuicConnection(
         self._peer_default_stream_window = 65_535
         self._handshake_done_sent = False
         self._peer_new_tokens: list[bytes] = []
-        self._token_secret = derive_secret(self.secret, b'quic-address-token', length=32)
         self._original_destination_connection_id: bytes | None = self.remote_cid if is_client else None
         self._peer_initial_source_connection_id: bytes | None = None
         self._first_server_source_connection_id: bytes | None = None

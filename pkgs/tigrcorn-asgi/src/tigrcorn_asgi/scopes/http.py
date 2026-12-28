@@ -5,7 +5,7 @@ from typing import Any
 from tigrcorn_core.constants import ASGI_SPEC_VERSION, ASGI_VERSION
 from tigrcorn_core.http_request import ParsedRequest, ParsedRequestHead
 from tigrcorn_core.types import Scope
-from tigrcorn_core.utils.proxy import resolve_proxy_view, strip_root_path
+from tigrcorn_core.utils.proxy import ProxyView, resolve_proxy_view, strip_root_path
 
 
 def build_http_scope(
@@ -17,8 +17,9 @@ def build_http_scope(
     extensions: dict | None = None,
     root_path: str = "",
     proxy: Any | None = None,
+    proxy_view: ProxyView | None = None,
 ) -> Scope:
-    if proxy is not None:
+    if proxy_view is None and proxy is not None:
         proxy_view = resolve_proxy_view(
             request.headers,
             client=client,
@@ -28,6 +29,7 @@ def build_http_scope(
             enabled=bool(getattr(proxy, 'proxy_headers', False)),
             forwarded_allow_ips=tuple(getattr(proxy, 'forwarded_allow_ips', []) or ()),
         )
+    if proxy_view is not None:
         client = proxy_view.client
         server = proxy_view.server
         scheme = proxy_view.scheme
