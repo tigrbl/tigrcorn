@@ -47,6 +47,6 @@ tigrcorn-quic-cc = { workspace = true }
 
 [dependency-groups]
 dev = [
-    "license-gate==0.1.1",
+    "license-gate==0.1.4",
     "readme-standards==0.1.6; python_version >= '3.11'",
 ]

@@ -507,15 +507,15 @@ wheels = [
 
 [[package]]
 name = "license-gate"
-version = "0.1.1"
+version = "0.1.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "packaging" },
     { name = "pytest" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9f/72/f7cdf73fa2ee85de267b711b011841d994469a7d91efaa21d99680f83129/license_gate-0.1.1.tar.gz", hash = "sha256:1d1a14b8e7958384ce9be439dfd340c8e0c29ad559ae9904657fd1e898688d80", size = 14565, upload-time = "2026-12-04T15:22:02.756Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b1/07/5b00cc7a4837873c51c73473c4f50b02df4b967fb5c0dadda52141d13ac0/license_gate-0.1.4.tar.gz", hash = "sha256:b762d81e130ef5836b1aff9784c14980b2af5bba0bb7b799213d2c8953d315c4", size = 16379, upload-time = "2026-12-28T07:01:37.578Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/33/91/d0d84cb198656372da2f3499d376a14296c805f02827d317babf47c48546/license_gate-0.1.1-py3-none-any.whl", hash = "sha256:11a19fda1aa3b9ceac8bfb5693bd529e7ef5cd6676968cb4aa2193176e833c88", size = 15063, upload-time = "2026-12-04T15:22:01.7Z" },
+    { url = "https://files.pythonhosted.org/packages/66/a7/818884ddcfd933a4cdada7d6d2339fba42da600ec21ec4a2cc27596f5c73/license_gate-0.1.4-py3-none-any.whl", hash = "sha256:70ff512143ac5077d8be9a64efaec8d44fc5d28f5d3c30e4277af709111f2e6a", size = 16153, upload-time = "2026-12-28T07:01:36.579Z" },
 ]
 
 [[package]]
@@ -1432,7 +1432,7 @@ dev = [
     { name = "cryptography", specifier = ">=46.0.0" },
     { name = "h11", specifier = ">=0.14.0" },
     { name = "h2", specifier = ">=4.1.0" },
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-asyncio", specifier = ">=0.23" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -1463,7 +1463,7 @@ requires-dist = [{ name = "tigrcorn-core", editable = "pkgs/tigrcorn-core" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1502,7 +1502,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1531,7 +1531,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1563,7 +1563,7 @@ provides-extras = ["yaml"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1592,7 +1592,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1611,7 +1611,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1647,7 +1647,7 @@ provides-extras = ["compression"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1674,7 +1674,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1707,7 +1707,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1726,7 +1726,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1749,7 +1749,7 @@ requires-dist = [{ name = "tigrcorn-quic-cc", editable = "pkgs/tigrcorn-quic-cc"
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1799,7 +1799,7 @@ provides-extras = ["uvloop", "trio"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1843,7 +1843,7 @@ provides-extras = ["x509", "tls-pqc", "tls-mlkem512"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1872,7 +1872,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
@@ -1905,7 +1905,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "license-gate", specifier = "==0.1.1" },
+    { name = "license-gate", specifier = "==0.1.4" },
     { name = "readme-standards", marker = "python_full_version >= '3.11'", specifier = "==0.1.6" },
 ]
 
