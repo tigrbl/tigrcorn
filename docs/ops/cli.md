@@ -31,6 +31,9 @@ Canonical supporting sources:
 | `python -m tigrcorn` | equivalent module entrypoint | operators, developers, CI | Useful when invoking from an interpreter-managed environment. |
 | `tigrcorn-interop` | external interoperability runner | maintainers, release owners, auditors | Executes preserved scenario matrices and writes evidence bundles. |
 
+`tigrcorn certify static --mount ./public --output ./artifacts` creates the output directory if needed and writes `static.json` followed by `manifest.json`.
+If directory creation or either write fails, the command exits with code 2, reports the failing path on stderr and prints no success JSON. Check the exit code before using the artifacts because the first file may already exist when the second write fails.
+
 ## Config precedence and source merging
 
 Tigrcorn's public precedence contract is:

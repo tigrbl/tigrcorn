@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -48,6 +49,55 @@ def test_certify_static_dispatches_to_certification_package(
     assert manifest_path.read_text(encoding="utf-8") == canonical_json(manifest_payload)
     assert static_payload["certification"]["certification_state"] == "certified"
     assert manifest_payload["certification"] == "static"
+
+
+def test_certify_static_rejects_an_output_file(
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    mount = tmp_path / "public"
+    mount.mkdir()
+    output = tmp_path / "artifacts"
+    output.write_bytes(b"keep this file")
+
+    rc = cli_main(["certify", "static", "--mount", str(mount), "--output", str(output)])
+
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.out == ""
+    assert str(output) in captured.err
+    assert "directory" in captured.err
+    assert "Traceback" not in captured.err
+    assert output.read_bytes() == b"keep this file"
+
+
+@pytest.mark.parametrize("filename", ["static.json", "manifest.json"])
+def test_certify_static_reports_artifact_write_failure(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    filename: str,
+) -> None:
+    mount = tmp_path / "public"
+    mount.mkdir()
+    output = tmp_path / "artifacts"
+    target = output / filename
+    write_text = Path.write_text
+
+    def fail_write(path: Path, data: str, **kwargs: Any) -> int:
+        if path == target:
+            raise OSError("disk full")
+        return write_text(path, data, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", fail_write)
+    rc = cli_main(["certify", "static", "--mount", str(mount), "--output", str(output)])
+
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.out == ""
+    assert str(target) in captured.err
+    assert "disk full" in captured.err
+    assert "Traceback" not in captured.err
 
 
 def test_certify_unknown_surface_fails_closed(capsys: pytest.CaptureFixture[str]) -> None:

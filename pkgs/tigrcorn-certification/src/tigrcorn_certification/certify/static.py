@@ -65,11 +65,23 @@ def certify_static(
         "profile": profile,
     }
     output_path = Path(output)
-    output_path.mkdir(parents=True, exist_ok=True)
+    try:
+        output_path.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise StaticCertificationCommandError(
+            f"cannot create output directory {output_path}: {exc.strerror or exc}"
+        ) from exc
+
     static_path = output_path / "static.json"
     manifest_path = output_path / "manifest.json"
-    static_path.write_text(canonical_json(static_artifact), encoding="utf-8", newline="\n")
-    manifest_path.write_text(canonical_json(manifest), encoding="utf-8", newline="\n")
+    for path, artifact in ((static_path, static_artifact), (manifest_path, manifest)):
+        try:
+            path.write_text(canonical_json(artifact), encoding="utf-8", newline="\n")
+        except OSError as exc:
+            raise StaticCertificationCommandError(
+                f"cannot write certification artifact {path}: {exc.strerror or exc}"
+            ) from exc
+
     return {
         "artifact_paths": [str(static_path), str(manifest_path)],
         "mount": str(mount_path),
