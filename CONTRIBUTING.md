@@ -146,3 +146,10 @@ Before opening or merging a PR, confirm:
 Participation is governed by `CODE_OF_CONDUCT.md`.
 
 Be direct, specific, and evidence-based. If you are changing a claim, point to the source file or artifact that makes the claim true.
+
+## Shared contribution workflow
+
+See the [tigrbl contribution guide](https://github.com/tigrbl/.github/blob/master/CONTRIBUTING.md)
+for finding an issue, preparing a change and reporting checks. Follow the
+project-specific instructions above wherever they differ. The pull request
+discovery question is optional.
