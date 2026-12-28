@@ -23,7 +23,7 @@ def _read_response(sock: socket.socket, *, initial: bytes = b'') -> tuple[bytes,
     while len(body) < length:
         chunk = sock.recv(65535)
         if not chunk:
-            break
+            raise EOFError(f'Truncated response body: expected {length} bytes, received {len(body)}')
         body.extend(chunk)
     return head, headers, bytes(body[:length]), bytes(body[length:])
 
