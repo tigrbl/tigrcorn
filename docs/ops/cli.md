@@ -15,6 +15,7 @@ Canonical supporting sources:
 ## Table of contents
 
 - [Command surfaces](#command-surfaces)
+- [Inspecting runtime capabilities](#inspecting-runtime-capabilities)
 - [Config precedence and source merging](#config-precedence-and-source-merging)
 - [Common launch recipes](#common-launch-recipes)
 - [Deployment profiles](#deployment-profiles)
@@ -29,10 +30,57 @@ Canonical supporting sources:
 |---|---|---|---|
 | `tigrcorn` | main server launcher | operators, developers, CI | Loads an ASGI target, binds listeners, and exposes the full public flag surface. |
 | `python -m tigrcorn` | equivalent module entrypoint | operators, developers, CI | Useful when invoking from an interpreter-managed environment. |
+| `tigrcorn inspect capabilities` | runtime capability registry inspector | operators, developers, CI | Exports deterministic JSON capability state for a blessed profile and checks repeatable `--require` assertions. |
 | `tigrcorn-interop` | external interoperability runner | maintainers, release owners, auditors | Executes preserved scenario matrices and writes evidence bundles. |
 
 `tigrcorn certify static --mount ./public --output ./artifacts` creates the output directory if needed and writes `static.json` followed by `manifest.json`.
 If directory creation or either write fails, the command exits with code 2, reports the failing path on stderr and prints no success JSON. Check the exit code before using the artifacts because the first file may already exist when the second write fails.
+
+## Inspecting runtime capabilities
+
+Use `tigrcorn inspect capabilities` (or `python -m tigrcorn inspect capabilities`) to inspect the runtime capability registry for a blessed deployment profile and enforce capability assertions before launching a server or running CI jobs.
+
+### Flags
+
+| Flag | Default | Required | Behavior |
+|---|---|---|---|
+| `--json` | `False` | Yes | Emits the deterministic capability registry payload as compact, sorted-key JSON (`schema_version`, `registry`, `profile`, `profile_valid`, `profile_errors`, and `capabilities`). Omitting `--json` exits `2` via `argparse` error handling (`inspect capabilities currently requires --json`) after `--require` checks run. |
+| `--profile` | `default` | No | Selects the blessed deployment profile to inspect (validated against `tigrcorn_config.profiles.list_blessed_profiles()`). Unknown profiles raise `ValueError: unknown blessed profile: '<name>'`. |
+| `--require` | `[]` | No | Repeatable flag (`action="append"`). Asserts that each named capability ID is enabled for the selected profile. Checks every requirement and reports all unknown or disabled IDs together in one error message, separated by semicolons. |
+
+### Examples
+
+Success with `runtime.lifecycle` on the default profile:
+
+```bash
+tigrcorn inspect capabilities --json --require runtime.lifecycle
+```
+
+Exits `0` with nothing on `stderr` and compact sorted-key JSON on `stdout` (`schema_version`: `"1.0"`, `registry`: `"tigrcorn.runtime-capabilities"`, `profile`: `"default"`), including the `runtime.lifecycle` record:
+
+```json
+{"certifiable":true,"certified":true,"compiled":true,"configured":true,"domain":"runtime","enabled":true,"id":"runtime.lifecycle","name":"Lifecycle management","reason":"configured and certified for the selected profile","state":"certified"}
+```
+
+Failing requirement with `protocol.http3` on the default profile (repeat `--require` to assert multiple capabilities in one call):
+
+```bash
+tigrcorn inspect capabilities --json --profile default --require protocol.http3
+```
+
+Exits `2` with empty `stdout` and an error message on `stderr`:
+
+```text
+capability is not enabled for profile 'default': protocol.http3
+```
+
+### CI usage
+
+- Exit code `0`: all `--require` assertions passed and `stdout` contains valid JSON for parsing with `jq` or Python.
+- Exit code `2`: at least one `--require` assertion failed (empty `stdout`, reason printed to `stderr`), or `--json` was omitted after requirements passed (`argparse` usage and error printed to `stderr`).
+- Exit code `1`: an unknown profile raises an uncaught `ValueError`. The CLI prints a traceback to `stderr` and leaves `stdout` empty, even when `--require` is present.
+
+For a valid profile, the CLI checks all requirements before checking for `--json`. If any requirement fails, the CLI reports the capability errors even when `--json` is missing.
 
 ## Config precedence and source merging
 

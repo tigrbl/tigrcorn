@@ -121,3 +121,77 @@ def test_cli_inspect_capabilities_require_enforces_profile(
     assert rc == 2
     assert captured.out == ""
     assert "protocol.http3" in captured.err
+
+
+def test_cli_inspect_capabilities_require_multiple_enabled(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    rc = cli_main(
+        [
+            "inspect",
+            "capabilities",
+            "--json",
+            "--require",
+            "runtime.lifecycle",
+            "--require",
+            "protocol.http1",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert json.loads(captured.out) == capabilities.export()
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize(
+    "requirements",
+    [
+        ("runtime.lifecycle", "protocol.http3"),
+        ("protocol.http3", "runtime.lifecycle"),
+    ],
+)
+def test_cli_inspect_capabilities_require_multiple_rejects_disabled(
+    capsys: pytest.CaptureFixture[str],
+    requirements: tuple[str, str],
+) -> None:
+    rc = cli_main(
+        [
+            "inspect",
+            "capabilities",
+            "--json",
+            "--profile",
+            "default",
+            "--require",
+            requirements[0],
+            "--require",
+            requirements[1],
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.out == ""
+    assert "protocol.http3" in captured.err
+
+
+def test_cli_inspect_capabilities_require_multiple_reports_unknown_ids(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    rc = cli_main(
+        [
+            "inspect",
+            "capabilities",
+            "--json",
+            "--require",
+            "unknown.first",
+            "--require",
+            "unknown.second",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert captured.out == ""
+    assert "unsupported capability requirement: unknown.first" in captured.err
+    assert "unsupported capability requirement: unknown.second" in captured.err
