@@ -119,14 +119,40 @@ python -m pip install tigrcorn
 
 ### Run an HTTP server
 
-```bash
-tigrcorn examples.echo_http.app:app --host 127.0.0.1 --port 8000
+Save this ASGI application as `hello.py` in an empty directory:
+
+```python
+async def app(scope, receive, send):
+    if scope["type"] != "http":
+        raise ValueError("This example only handles HTTP")
+    await send({
+        "type": "http.response.start",
+        "status": 200,
+        "headers": [(b"content-type", b"text/plain; charset=utf-8")],
+    })
+    await send({"type": "http.response.body", "body": b"Hello from Tigrcorn!\n"})
 ```
+
+From that directory, start the server. `hello:app` selects the `app` function in `hello.py`.
+
+```bash
+tigrcorn hello:app --app-dir . --host 127.0.0.1 --port 8000
+```
+
+In a second terminal, send a request:
+
+```bash
+curl -i http://127.0.0.1:8000/
+```
+
+Expect status `200 OK` and the body `Hello from Tigrcorn!`. Stop the server with Ctrl+C.
 
 ### Run HTTP/3 + QUIC
 
+With a certificate and private key at the paths below, reuse the same application:
+
 ```bash
-tigrcorn examples.echo_http.app:app \
+tigrcorn hello:app --app-dir . \
   --quic-bind 127.0.0.1:8443 \
   --http 3 \
   --protocol http3 \
@@ -140,7 +166,7 @@ tigrcorn examples.echo_http.app:app \
 ```python
 from tigrcorn import run
 
-run("examples.echo_http.app:app", host="127.0.0.1", port=8000)
+run("hello:app", host="127.0.0.1", port=8000)
 ```
 
 For complete operator recipes, use [CLI docs](https://github.com/tigrbl/tigrcorn/blob/master/docs/ops/cli.md). For public imports and lifecycle details, use [public API docs](https://github.com/tigrbl/tigrcorn/blob/master/docs/ops/public.md) and [lifecycle and embedded server guide](https://github.com/tigrbl/tigrcorn/blob/master/docs/LIFECYCLE_AND_EMBEDDED_SERVER.md).
