@@ -45,7 +45,7 @@ Use `tigrcorn inspect capabilities` (or `python -m tigrcorn inspect capabilities
 | Flag | Default | Required | Behavior |
 |---|---|---|---|
 | `--json` | `False` | Yes | Emits the deterministic capability registry payload as compact, sorted-key JSON (`schema_version`, `registry`, `profile`, `profile_valid`, `profile_errors`, and `capabilities`). Omitting `--json` exits `2` via `argparse` error handling (`inspect capabilities currently requires --json`) after `--require` checks run. |
-| `--profile` | `default` | No | Selects the blessed deployment profile to inspect (validated against `tigrcorn_config.profiles.list_blessed_profiles()`). Unknown profiles raise `ValueError: unknown blessed profile: '<name>'`. |
+| `--profile` | `default` | No | Selects the blessed deployment profile to inspect (validated against `tigrcorn_config.profiles.list_blessed_profiles()`). Unknown profiles exit with code `2`. |
 | `--require` | `[]` | No | Repeatable flag (`action="append"`). Asserts that each named capability ID is enabled for the selected profile. Checks every requirement and reports all unknown or disabled IDs together in one error message, separated by semicolons. |
 
 ### Examples
@@ -78,7 +78,7 @@ capability is not enabled for profile 'default': protocol.http3
 
 - Exit code `0`: all `--require` assertions passed and `stdout` contains valid JSON for parsing with `jq` or Python.
 - Exit code `2`: at least one `--require` assertion failed (empty `stdout`, reason printed to `stderr`), or `--json` was omitted after requirements passed (`argparse` usage and error printed to `stderr`).
-- Exit code `1`: an unknown profile raises an uncaught `ValueError`. The CLI prints a traceback to `stderr` and leaves `stdout` empty, even when `--require` is present.
+- Exit code `2`: an unknown profile prints `unknown blessed profile: '<name>'` to `stderr` without a traceback and leaves `stdout` empty, with or without `--require`.
 
 For a valid profile, the CLI checks all requirements before checking for `--json`. If any requirement fails, the CLI reports the capability errors even when `--json` is missing.
 

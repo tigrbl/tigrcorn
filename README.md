@@ -278,6 +278,8 @@ This section is a public support snapshot. It keeps protocol and feature details
 
 The main command is `tigrcorn`. The public module entrypoint is `python -m tigrcorn`. The interoperability runner is `tigrcorn-interop`.
 
+For `tigrcorn inspect capabilities --json`, an unknown `--profile` exits with code 2, names the profile on stderr and leaves stdout empty.
+
 For `tigrcorn certify static`, pass a directory to `--output`. If the command cannot create the directory or write an artifact, it reports the path on stderr and exits with code 2.
 
 For complete operator coverage, use:

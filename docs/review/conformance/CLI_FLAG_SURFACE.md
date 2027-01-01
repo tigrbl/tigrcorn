@@ -11,6 +11,8 @@ Legend:
 
 The machine-readable source of truth is `cli_flag_surface.json`.
 
+For `tigrcorn inspect capabilities` profile errors and exit codes, see the [CLI operator reference](../../ops/cli.md).
+
 | Family | Flags | Config path | Claim class | RFC target(s) | Notes |
 |---|---|---|---|---|---|
 | App / process / development | --factory | `app.factory` | `pure_operator` | — | operator-only / non-RFC |

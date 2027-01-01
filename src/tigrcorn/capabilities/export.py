@@ -58,6 +58,10 @@ _CATALOG: tuple[CapabilityDefinition, ...] = (
 _KNOWN_IDS = frozenset(item.id for item in _CATALOG)
 
 
+class _UnknownProfileError(ValueError):
+    """Raised when a profile is absent from the blessed profile list."""
+
+
 def _normalize_profile(profile: str | None) -> str:
     return (profile or "default").strip().lower() or "default"
 
@@ -215,7 +219,7 @@ def require_supported(required_capabilities: Iterable[str], *, profile: str = "d
 def export(*, profile: str = "default") -> dict[str, Any]:
     profile_name = _normalize_profile(profile)
     if profile_name not in list_blessed_profiles():
-        raise ValueError(f"unknown blessed profile: {profile_name!r}")
+        raise _UnknownProfileError(f"unknown blessed profile: {profile_name!r}")
 
     config = resolve_effective_profile_mapping(profile_name)
     configured_ids = _configured_capability_ids(config)
