@@ -6,8 +6,10 @@ import json
 import socket
 import tempfile
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
+from examples.advanced_delivery.client_http1 import _read_response
 from tigrcorn import EmbeddedServer, StaticFilesApp
 from tigrcorn.cli import build_parser
 from tigrcorn.config.load import build_config
@@ -161,6 +163,28 @@ def test_alt_svc_auto_values_resolve_and_suppress_on_http3():
     )
     assert configured_alt_svc_values(config, request_http_version='3') == []
     assert b'h3=":8443"; ma=86400' in configured_alt_svc_values(config, request_http_version='2')
+
+def test_example_client_rejects_truncated_body():
+    sock = Mock(spec=socket.socket)
+    sock.recv.side_effect = [b'b', b'']
+    initial = b'HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\na'
+
+    with pytest.raises(EOFError, match='expected 5 bytes, received 2'):
+        _read_response(sock, initial=initial)
+
+
+@pytest.mark.parametrize('body', [b'abc', b''])
+def test_example_client_preserves_bytes_after_complete_body(body):
+    sock = Mock(spec=socket.socket)
+    head = f'HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n\r\n'.encode('ascii')
+    sock.recv.side_effect = [head + body + b'HTTP/']
+
+    _, _, received, rest = _read_response(sock)
+
+    assert received == body
+    assert rest == b'HTTP/'
+    assert sock.recv.call_count == 1
+
 
 def test_phase4_artifacts_and_examples_exist():
     expected = [
