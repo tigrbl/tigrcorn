@@ -33,6 +33,9 @@ Canonical supporting sources:
 | `tigrcorn inspect capabilities` | runtime capability registry inspector | operators, developers, CI | Exports deterministic JSON capability state for a blessed profile and checks repeatable `--require` assertions. |
 | `tigrcorn-interop` | external interoperability runner | maintainers, release owners, auditors | Executes preserved scenario matrices and writes evidence bundles. |
 
+`tigrcorn certify static --mount ./public --output ./artifacts` creates the output directory if needed and writes `static.json` followed by `manifest.json`.
+If directory creation or either write fails, the command exits with code 2, reports the failing path on stderr and prints no success JSON. Check the exit code before using the artifacts because the first file may already exist when the second write fails.
+
 ## Inspecting runtime capabilities
 
 Use `tigrcorn inspect capabilities` (or `python -m tigrcorn inspect capabilities`) to inspect the runtime capability registry for a blessed deployment profile and enforce capability assertions before launching a server or running CI jobs.
