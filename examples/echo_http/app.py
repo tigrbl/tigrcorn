@@ -15,3 +15,8 @@ async def app(scope, receive, send):
         {"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/plain")]}
     )
     await send({"type": "http.response.body", "body": payload, "more_body": False})
+
+
+def create_app():
+    """Return the echo app for the --factory launch example."""
+    return app

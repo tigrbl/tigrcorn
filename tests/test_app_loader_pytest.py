@@ -24,6 +24,11 @@ def test_load_factory() -> None:
     assert callable(app)
 
 
+def test_echo_http_factory_returns_example_app() -> None:
+    app = load_app("examples.echo_http.app:app")
+    assert load_app("examples.echo_http.app:create_app", factory=True) is app
+
+
 def test_bad_import_raises() -> None:
     with pytest.raises(AppLoadError):
         load_app("tests.fixtures_pkg.appmod:missing")

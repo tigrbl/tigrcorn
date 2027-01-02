@@ -21,6 +21,10 @@ class AppLoaderTests(unittest.TestCase):
         app = load_app('tests.fixtures_pkg.appmod:factory', factory=True)
         self.assertTrue(callable(app))
 
+    def test_echo_http_factory_returns_example_app(self):
+        app = load_app('examples.echo_http.app:app')
+        self.assertIs(load_app('examples.echo_http.app:create_app', factory=True), app)
+
     def test_bad_import_raises(self):
         with self.assertRaises(AppLoadError):
             load_app('tests.fixtures_pkg.appmod:missing')
