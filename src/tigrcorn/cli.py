@@ -25,16 +25,17 @@ def _capabilities_parser() -> argparse.ArgumentParser:
 
 def _inspect_capabilities(argv: list[str]) -> int:
     from . import capabilities
+    from .capabilities.export import _UnknownProfileError
 
     parser = _capabilities_parser()
     ns = parser.parse_args(argv)
-    if ns.required_capabilities:
-        try:
+    try:
+        if ns.required_capabilities:
             capabilities.require_supported(ns.required_capabilities, profile=ns.profile)
-        except capabilities.UnsupportedCapabilityError as exc:
-            print(str(exc), file=sys.stderr)
-            return 2
-    payload = capabilities.export(profile=ns.profile)
+        payload = capabilities.export(profile=ns.profile)
+    except (capabilities.UnsupportedCapabilityError, _UnknownProfileError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if not ns.as_json:
         parser.error("inspect capabilities currently requires --json")
     print(json.dumps(payload, sort_keys=True, separators=(",", ":")))

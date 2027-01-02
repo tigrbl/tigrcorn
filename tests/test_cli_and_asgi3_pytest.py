@@ -1,6 +1,11 @@
 from tigrcorn.cli import build_parser
 from tigrcorn.compat.asgi3 import assert_asgi3_app, describe_app, is_http_event, is_http_scope, is_lifespan_scope, is_websocket_scope
 
+# Include both profile cases in the restricted test_*_pytest.py mirror.
+from tests.test_runtime_capability_registry import (
+    test_cli_inspect_capabilities_unknown_profile as test_cli_inspect_capabilities_unknown_profile,
+)
+
 
 def test_parser() -> None:
     parser = build_parser()

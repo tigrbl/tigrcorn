@@ -107,6 +107,19 @@ def test_cli_inspect_capabilities_json_outputs_registry(capsys: pytest.CaptureFi
     assert payload == capabilities.export()
 
 
+@pytest.mark.parametrize("requirements", [[], ["--require", "runtime.lifecycle"]], ids=["plain", "required"])
+def test_cli_inspect_capabilities_unknown_profile(
+    capsys: pytest.CaptureFixture[str],
+    requirements: list[str],
+) -> None:
+    rc = cli_main(["inspect", "capabilities", "--json", "--profile", "nonexistent", *requirements])
+
+    assert rc == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "unknown blessed profile: 'nonexistent'\n"
+
+
 def test_cli_inspect_capabilities_require_enforces_profile(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
